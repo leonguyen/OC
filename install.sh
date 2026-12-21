@@ -1,60 +1,58 @@
 #!/usr/bin/env bash
-# Auto-installer for OpenCode (tries V2, then falls back to V1).
+# Runs BOTH OpenCode install methods in order:
+#   1) curl -fsSL https://opencode.ai/v2/install | bash
+#   2) npm install -g @opencode/cli
 # Usage: bash install.sh
 set -uo pipefail
 
-V2_CURL="https://opencode.ai/v2/install"
-V2_NPM="@opencode/cli"
-V1_CURL="https://opencode.ai/install"
-V1_NPM="opencode-ai"
-
 log()  { printf '\033[1;34m[install]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
-fail() { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
 export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$HOME/bin:$HOME/.npm-global/bin:$PATH"
 
-ok() { hash -r; have opencode; }
+CURL_OK=0
+NPM_OK=0
 
-done_msg() {
-  log "Success: $1"
-  log "Location: $(command -v opencode)"
-  opencode --version 2>/dev/null || true
-  exit 0
-}
-
-# Run curl installer
-try_curl() {
-  have curl || { warn "curl not found"; return 1; }
-  log "curl -fsSL $1 | bash"
-  curl -fsSL "$1" | bash && ok
-}
-
-# Run npm install (scripts must be enabled: the package uses a postinstall step)
-try_npm() {
-  have npm || { warn "npm not found (install Node.js: https://nodejs.org)"; return 1; }
-  log "npm install -g $1"
-  if npm install -g "$1" --foreground-scripts --ignore-scripts=false && ok; then
-    return 0
+# --- Step 1: curl installer ---------------------------------------------------
+if have curl; then
+  log "Step 1: curl -fsSL https://opencode.ai/v2/install | bash"
+  if curl -fsSL https://opencode.ai/v2/install | bash; then
+    CURL_OK=1
+  else
+    warn "Step 1 failed."
   fi
-  warn "Global install failed (likely permissions). Retrying with user prefix ~/.npm-global"
-  mkdir -p "$HOME/.npm-global"
-  npm install -g "$1" --prefix "$HOME/.npm-global" --foreground-scripts --ignore-scripts=false \
-    && ok && log "Add to your shell profile: export PATH=\"\$HOME/.npm-global/bin:\$PATH\""
-}
-
-if ok; then
-  log "opencode already installed: $(command -v opencode)"
-  opencode --version 2>/dev/null || true
-  exit 0
+else
+  warn "curl not found, skipping step 1."
 fi
 
-try_curl "$V2_CURL" && done_msg "V2 via curl"
-try_npm  "$V2_NPM"  && done_msg "V2 via npm ($V2_NPM)"
+# --- Step 2: npm install ------------------------------------------------------
+if have npm; then
+  log "Step 2: npm install -g @opencode/cli"
+  if npm install -g @opencode/cli --foreground-scripts --ignore-scripts=false; then
+    NPM_OK=1
+  else
+    warn "Global install failed (likely permissions). Retrying with ~/.npm-global"
+    mkdir -p "$HOME/.npm-global"
+    if npm install -g @opencode/cli --prefix "$HOME/.npm-global" --foreground-scripts --ignore-scripts=false; then
+      NPM_OK=1
+      log "Add to your shell profile: export PATH=\"\$HOME/.npm-global/bin:\$PATH\""
+    else
+      warn "Step 2 failed."
+    fi
+  fi
+else
+  warn "npm not found, skipping step 2 (install Node.js: https://nodejs.org)."
+fi
 
-warn "V2 methods failed, falling back to OpenCode 1."
-try_curl "$V1_CURL" && done_msg "V1 via curl"
-try_npm  "$V1_NPM"  && done_msg "V1 via npm ($V1_NPM)"
-
-fail "All installation methods failed. Check the errors above (Node version, network, permissions)."
+# --- Summary ------------------------------------------------------------------
+hash -r
+echo
+log "Summary: curl installer = $([ $CURL_OK = 1 ] && echo OK || echo FAILED), npm install = $([ $NPM_OK = 1 ] && echo OK || echo FAILED)"
+if have opencode; then
+  log "opencode found at: $(command -v opencode)"
+  opencode --version 2>/dev/null || true
+else
+  warn "'opencode' not found on PATH. Open a new shell or add the install dir to PATH."
+  exit 1
+fi
