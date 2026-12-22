@@ -1,6 +1,7 @@
 services:
-  # Web terminal + desktop (xterm.js + node-pty + WebSocket + noVNC) on Render Docker
-  # Also includes OpenCode + llmfit binaries for in-browser/local-shell use.
+  # Browser terminal + desktop, single Render Docker web service
+  #   index.html   -> xterm.js --WebSocket /ws         -> server/pty-server.ts -> node-pty -> /bin/bash
+  #   novnc.html   -> noVNC    --WebSocket /websockify -> server/novnc-proxy.ts -> TCP 5900 (x11vnc)
   - type: web
     name: xterm-web-terminal
     runtime: docker
@@ -13,6 +14,10 @@ services:
         value: production
       - key: ENABLE_NOVNC
         value: "1"
+      - key: VNC_HOST
+        value: 127.0.0.1
+      - key: VNC_PORT
+        value: "5900"
       - key: SETUP_LLMFIT_FALLBACK
         value: "1"
       # Optional: force a specific local fallback model tag used by llmfit config
@@ -23,7 +28,7 @@ services:
       # - key: OPENAI_API_KEY
       #   sync: false
 
-  # (Legacy) OpenCode web/API-only service. Keep disabled by default; enable if needed.
+  # (Legacy) OpenCode web/API-only service. Uncomment if a separate API-only service is needed.
   # - type: web
   #   name: opencode-llmfit
   #   runtime: docker

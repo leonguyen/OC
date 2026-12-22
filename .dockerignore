@@ -3,6 +3,7 @@
 *.log
 tmp
 node_modules
+dist
 terminal/node_modules
 npm-debug.log
 .DS_Store

@@ -1,2 +1,6 @@
+node_modules/
+dist/
 terminal/node_modules/
 terminal/package-lock.json
+.env
+*.log

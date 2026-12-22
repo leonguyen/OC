@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Web Terminal + noVNC</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="toolbar">
+        <div class="title">
+          <span class="dot"></span>
+          <span>Web Terminal</span>
+        </div>
+        <div class="status" id="status">Connecting…</div>
+        <div class="actions">
+          <a class="link-btn" href="/novnc.html">Desktop (noVNC)</a>
+          <button id="reconnect" type="button" title="Reconnect terminal">Reconnect</button>
+          <button id="clear" type="button" title="Clear terminal">Clear</button>
+        </div>
+      </header>
+
+      <main class="terminal-wrap">
+        <div id="terminal"></div>
+      </main>
+
+      <footer class="hint">
+        <span>xterm.js + node-pty over WebSocket (/ws)</span>
+        <a href="/novnc.html">Open noVNC desktop →</a>
+      </footer>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-web-links@0.11.0/lib/addon-web-links.js"></script>
+    <script src="/client.js"></script>
+  </body>
+</html>

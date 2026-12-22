@@ -1,82 +1,71 @@
-# OC (OpenCode) + llmfit fallback
+# eLO — Web Terminal + noVNC Desktop + OpenCode/llmfit
 
-This repo contains an installer that:
+Browser-accessible Linux shell and desktop, deployable as a single Docker web service on Render.com.
 
-- installs OpenCode (curl installer + npm `@opencode/cli`)
-- installs [llmfit](https://github.com/AlexsJones/llmfit) to pick a hardware-fit local coding model
-- configures an OpenCode fallback model (Ollama tag) selected by llmfit
-- installs an `opencode` wrapper that auto-retries `opencode run ...` with the local fallback when token/quota/rate-limit/billing errors are detected
-
-## Install (local machine)
-
-```bash
-bash install.sh
+```
+Browser
+├── index.html   -> xterm.js --WebSocket /ws         ─┐
+└── novnc.html   -> noVNC    --WebSocket /websockify ─┤
+                                                     ▼
+Linux backend host (terminal/Dockerfile)
+├── server/pty-server.ts   -> node-pty      -> /bin/bash
+└── server/novnc-proxy.ts  -> TCP 5900      -> x11vnc / Xvfb
 ```
 
-Options:
+- `server/pty-server.ts`: HTTP + WebSocket (`/ws`) server, spawns `/bin/bash` via `node-pty`.
+- `server/novnc-proxy.ts`: WebSocket (`/websockify`) ↔ TCP 5900 tunnel (websockify-compatible) plus `/novnc` static assets and `/desktop`.
+- `public/index.html` + `public/client.js`: xterm.js terminal UI.
+- `public/novnc.html`: noVNC desktop UI (ES module `RFB` connecting to `/websockify`).
+- `terminal/start.sh`: starts Xvfb, fluxbox, x11vnc on TCP 5900, then `node dist/pty-server.js`.
+- `install.sh`: installs/configures OpenCode + llmfit local fallback metadata (best-effort at startup).
+
+## Local (Node.js)
 
 ```bash
-bash install.sh --local
-bash install.sh --skip-opencode
-bash install.sh --skip-llmfit
-bash install.sh --skip-ollama
-bash install.sh --skip-wrapper
-bash install.sh --model qwen2.5-coder:7b
-bash install.sh --dry-run
+npm install
+npm run build
+npm start                 # http://localhost:3000  (terminal) and /novnc.html (desktop)
 ```
 
-## Docker
+For desktop locally, start Xvfb + x11vnc on `:0` / TCP 5900 first, or set `ENABLE_NOVNC=0` for terminal-only mode.
 
-Build:
+## Docker / Render.com
+
+Build (context = repo root):
 
 ```bash
-docker build -t opencode-llmfit .
+docker build -f terminal/Dockerfile -t elo-terminal .
+docker run --rm -p 3000:3000 elo-terminal
 ```
 
-Run (OpenCode web/API server):
+Open `http://localhost:3000` for the terminal and `http://localhost:3000/novnc.html` for the desktop.
 
-```bash
-docker run --rm -p 4096:4096 opencode-llmfit
-```
+### Render Blueprint (recommended)
 
-Then open `http://localhost:4096`.
-
-The container runs `opencode serve --hostname 0.0.0.0 --port $PORT` by default.
-
-## Deploy to Render.com
-
-This repo includes:
-
-- `terminal/Dockerfile` + `terminal/start.sh` + `terminal/server.js` (web terminal + noVNC desktop)
-- `Dockerfile` + `docker-entrypoint.sh` (OpenCode web/API-only image)
-- `render.yaml` (Render Blueprint)
-
-### Option 1: Blueprint (recommended)
-
-1. Push this repo to GitHub.
-2. In Render, create a new **Blueprint** instance and select this repo.
-3. Render provisions the `xterm-web-terminal` Docker web service from `render.yaml`.
-
-### What gets deployed (default)
-
-`xterm-web-terminal` serves a single web app (Render `$PORT`) with:
-- **xterm.js + node-pty** terminal over **WebSocket** (`/ws`)
-- **noVNC** desktop UI (`/desktop`, proxied via `/websockify`) backed by Xvfb + x11vnc + websockify + fluxbox
-- `opencode` + `llmfit` installed in the image for use inside the terminal
-- best-effort llmfit fallback config generation on startup (`SETUP_LLMFIT_FALLBACK=1`, no Ollama pull/start)
-
-### Option 2: Manual Web Service
-
-- Environment: **Docker**
+`render.yaml` defines the `xterm-web-terminal` Docker web service:
 - Dockerfile path: `./terminal/Dockerfile`
-- Docker build context: repo root (`.`) (matches `render.yaml`)
-- Health check path: `/healthz`
-- Port: Render injects `PORT` automatically (container listens on it)
+- Docker build context: `.` (repo root)
+- Health check: `/healthz`
+- Port: Render injects `PORT` automatically
 
-### Notes for Render
+Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 
-- `ENABLE_NOVNC=1` enables the desktop stack; set `0` to run terminal-only.
-- The container prepares llmfit fallback config/metadata on startup (`SETUP_LLMFIT_FALLBACK=1`).
-- Ollama is **not** started/pulled in the container by default (keeps deploy lightweight).
-- To force a specific fallback model tag at deploy time, set `LLMFIT_FALLBACK_MODEL_TAG` (e.g. `qwen2.5-coder:1.5b`).
-- Add provider API keys (if needed) as Render environment variables in the dashboard (do not commit secrets).
+### Environment variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | HTTP/WebSocket listen port (Render sets this) |
+| `ENABLE_NOVNC` | `1` | Set `0` for terminal-only (no Xvfb/x11vnc) |
+| `VNC_HOST` | `127.0.0.1` | VNC backend host for `/websockify` |
+| `VNC_PORT` | `5900` | VNC backend TCP port for `/websockify` |
+| `NOVNC_DIR` | `/usr/share/novnc` | noVNC static assets directory |
+| `SETUP_LLMFIT_FALLBACK` | `1` | Prepare llmfit fallback config on startup |
+| `LLMFIT_FALLBACK_MODEL_TAG` | auto | Force a local fallback model tag (e.g. `qwen2.5-coder:1.5b`) |
+
+Add provider API keys (e.g. `OPENAI_API_KEY`) as Render environment variables in the dashboard (never commit secrets).
+
+### Notes
+
+- Ollama is **not** started/pulled in the container by default (keeps deploy lightweight); fallback config metadata is still generated.
+- Legacy standalone OpenCode image remains in `./Dockerfile` + `docker-entrypoint.sh` (`docker build -t opencode-llmfit .`).
+- Legacy JS implementation is kept under `terminal/` (`server.js`, `package.json`, `public/`) for reference; the deployed image uses the TypeScript `server/*.ts` build.
