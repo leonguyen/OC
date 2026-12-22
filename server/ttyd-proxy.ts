@@ -18,11 +18,12 @@ export interface TtydProxyHandle {
   enabled: boolean;
   target: string;
   proxy: httpProxy | null;
+  handleUpgrade: (req: http.IncomingMessage, socket: any, head: Buffer) => boolean;
 }
 
 export function attachTtydProxy(
   app: Express,
-  server: http.Server,
+  _server: http.Server,
   options: TtydProxyOptions = {},
 ): TtydProxyHandle {
   const target =
@@ -32,7 +33,7 @@ export function attachTtydProxy(
   const enabled = options.enabled ?? process.env.ENABLE_TTYD !== '0';
 
   if (!enabled) {
-    return { enabled: false, target, proxy: null };
+    return { enabled: false, target, proxy: null, handleUpgrade: () => false };
   }
 
   const proxy = httpProxy.createProxyServer({
@@ -40,40 +41,52 @@ export function attachTtydProxy(
     ws: true,
     changeOrigin: true,
     xfwd: true,
+    // Preserve /ttyd/* path (ttyd is started with --base-path /ttyd).
+    ignorePath: false,
+    autoRewrite: false,
   });
 
   proxy.on('error', (err, req, res) => {
     console.error(`[ttyd-proxy] error: ${err.message}`);
     if (res && typeof (res as any).writeHead === 'function' && !(res as any).headersSent) {
-      (res as any).writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+      try { (res as any).writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' }); } catch {}
     }
-    if (res && typeof (res as any).writableEnded === 'boolean' && !(res as any).writableEnded) {
-      (res as any).end('ttyd backend unavailable. Ensure ttyd is running on ' + target + '\n');
-    } else if (req && (req as any).socket && !(req as any).socket.destroyed) {
-      try { (req as any).socket.destroy(); } catch { /* ignore */ }
+    if (res && typeof (res as any).end === 'function' && !(res as any).writableEnded) {
+      try { (res as any).end('ttyd backend unavailable. Ensure ttyd is running on ' + target + '\n'); } catch {}
+      return;
+    }
+    const sock = (req as any)?.socket;
+    if (sock && !sock.destroyed) {
+      try { sock.destroy(); } catch { /* ignore */ }
     }
   });
 
   // Do NOT mount with app.use('/ttyd', ...) because Express strips the prefix
   // from req.url, which would break ttyd's --base-path /ttyd routing.
   app.use((req, res, next) => {
-    if (req.url === '/ttyd' || req.url.startsWith('/ttyd/')) {
-      proxy.web(req, res, { target });
+    if (req.url === '/ttyd') {
+      res.redirect(302, '/ttyd/');
+      return;
+    }
+    if (req.url === '/ttyd/' || req.url.startsWith('/ttyd/')) {
+      proxy.web(req, res, { target }, (err) => {
+        console.error(`[ttyd-proxy] web error: ${err.message}`);
+        if (!res.headersSent) res.status(502).type('text/plain').send('ttyd backend unavailable: ' + err.message);
+      });
       return;
     }
     next();
   });
 
-  server.on('upgrade', (req, socket, head) => {
+  const handleUpgrade = (req: http.IncomingMessage, socket: any, head: Buffer): boolean => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (url.pathname === '/ttyd/ws' || url.pathname.startsWith('/ttyd/')) {
-      // http-proxy forwards req.headers verbatim, including Sec-WebSocket-Protocol: tty
+    if (url.pathname === '/ttyd/ws' || url.pathname === '/ttyd/' || url.pathname.startsWith('/ttyd/')) {
       proxy.ws(req, socket, head, { target });
-      return;
+      return true;
     }
-    // /ws (node-pty) and /websockify (noVNC) are handled by their own modules.
-  });
+    return false;
+  };
 
   console.log(`[ttyd-proxy] /ttyd/ -> ${target}`);
-  return { enabled: true, target, proxy };
+  return { enabled: true, target, proxy, handleUpgrade };
 }

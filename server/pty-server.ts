@@ -116,16 +116,13 @@ export function attachPtyServer(
     ws.on('error', kill);
   });
 
-  server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (url.pathname === '/ws' || url.pathname === '/pty') {
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req);
-      });
-      return;
-    }
-    // /websockify is handled by novnc-proxy.ts
-  });
+  // NOTE: upgrade routing is handled centrally in createApp() so /ws, /ttyd/ws,
+  // and /websockify do not conflict across multiple upgrade listeners.
+  (wss as any).__handleUpgrade = (req: http.IncomingMessage, socket: any, head: Buffer) => {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  };
 
   return wss;
 }
@@ -181,8 +178,27 @@ export function createApp(options: PtyServerOptions = {}): PtyServerHandle {
 
   attachApiExec(app);
   const novnc = attachNovncProxy(app, server);
-  attachTtydProxy(app, server);
+  const ttyd = attachTtydProxy(app, server);
   const ptyWss = attachPtyServer(server, options);
+
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = url.pathname;
+
+    // ttyd WebSocket (/ttyd/ws) - must preserve the "tty" subprotocol.
+    if (ttyd.handleUpgrade(req, socket, head)) return;
+
+    // xterm.js PTY WebSocket
+    if (pathname === '/ws' || pathname === '/pty') {
+      (ptyWss as any).__handleUpgrade(req, socket, head);
+      return;
+    }
+
+    // noVNC WebSocket -> VNC TCP bridge
+    if (novnc.handleUpgrade(req, socket, head)) return;
+
+    socket.destroy();
+  });
 
   return { app, server, ptyWss, novnc };
 }

@@ -26,6 +26,7 @@ export interface NovncProxyHandle {
   vncHost: string;
   vncPort: number;
   enabled: boolean;
+  handleUpgrade: (req: http.IncomingMessage, socket: any, head: Buffer) => boolean;
 }
 
 export function attachNovncProxy(
@@ -103,7 +104,7 @@ export function attachNovncProxy(
     ws.on('error', cleanup);
   });
 
-  server.on('upgrade', (req, socket, head) => {
+  const handleUpgrade = (req: http.IncomingMessage, socket: any, head: Buffer): boolean => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     if (
       enabled &&
@@ -112,12 +113,12 @@ export function attachNovncProxy(
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
       });
-      return;
+      return true;
     }
-    // Other upgrade paths are handled by pty-server.ts (/ws); do not destroy here.
-  });
+    return false;
+  };
 
-  return { wss, vncHost, vncPort, enabled };
+  return { wss, vncHost, vncPort, enabled, handleUpgrade };
 }
 
 // Standalone mode: node dist/novnc-proxy.js
@@ -127,7 +128,11 @@ if (require.main === module) {
   app.get('/healthz', (_req, res) => {
     res.status(200).json({ ok: true, proxy: 'websockify', vnc: `${process.env.VNC_HOST || '127.0.0.1'}:${process.env.VNC_PORT || 5900}` });
   });
-  attachNovncProxy(app, server);
+  const novnc = attachNovncProxy(app, server);
+  server.on('upgrade', (req, socket, head) => {
+    if (novnc.handleUpgrade(req, socket, head)) return;
+    socket.destroy();
+  });
   const port = Number(process.env.PORT || 6080);
   server.listen(port, '0.0.0.0', () => {
     console.log(`[novnc-proxy] listening on http://0.0.0.0:${port} (/websockify)`);
