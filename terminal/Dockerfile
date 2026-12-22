@@ -15,22 +15,30 @@ FROM node:20-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 
-# Runtime tools useful inside the web terminal
+# Runtime tools + X11/VNC/noVNC stack for browser desktop
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl git procps tini \
+    xvfb x11vnc fluxbox xterm novnc websockify \
+    xauth x11-utils \
+    fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /app/node_modules ./node_modules
 COPY package*.json ./
 COPY server.js ./
+COPY start.sh ./
 COPY public ./public
 
-# Run as non-root user
-RUN useradd -m -s /bin/bash appuser && chown -R appuser:appuser /app
+# Run as non-root user (Xvfb uses a private display; /tmp is writable)
+RUN chmod +x /app/start.sh \
+  && useradd -m -s /bin/bash appuser \
+  && chown -R appuser:appuser /app
 USER appuser
 ENV HOME=/home/appuser
 ENV SHELL=/bin/bash
+ENV DISPLAY=:0
+ENV ENABLE_NOVNC=1
 
 EXPOSE 3000
 ENTRYPOINT ["/usr/bin/tini", "--"]
-CMD ["node", "server.js"]
+CMD ["/bin/bash", "/app/start.sh"]

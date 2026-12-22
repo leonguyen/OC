@@ -4,6 +4,9 @@
   const reconnectBtn = document.getElementById('reconnect');
   const clearBtn = document.getElementById('clear');
   const terminalEl = document.getElementById('terminal');
+  const vncFrame = document.getElementById('vnc-frame');
+  const reloadVncBtn = document.getElementById('reload-vnc');
+  const vncStatusEl = document.getElementById('vnc-status');
 
   const term = new Terminal({
     cursorBlink: true,
@@ -135,6 +138,20 @@
   clearBtn.addEventListener('click', () => {
     term.clear();
   });
+
+  function reloadVnc() {
+    if (!vncFrame) return;
+    const base = '/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify';
+    vncFrame.src = `${base}&_ts=${Date.now()}`;
+    if (vncStatusEl) vncStatusEl.textContent = 'Desktop: reloading…';
+  }
+
+  if (reloadVncBtn) reloadVncBtn.addEventListener('click', reloadVnc);
+  if (vncFrame) {
+    vncFrame.addEventListener('load', () => {
+      if (vncStatusEl) vncStatusEl.textContent = 'Desktop: frame loaded (connects via /websockify)';
+    });
+  }
 
   // Initial fit after layout settles
   requestAnimationFrame(() => {

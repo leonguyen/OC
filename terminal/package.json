@@ -1,8 +1,8 @@
 {
   "name": "xterm-pty-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
-  "description": "Web terminal using xterm.js, node-pty, and WebSocket",
+  "description": "Web terminal (xterm.js + node-pty + WebSocket) with noVNC desktop",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "express": "^4.21.2",
+    "http-proxy": "^1.18.1",
     "node-pty": "^1.0.0",
     "ws": "^8.18.0"
   }

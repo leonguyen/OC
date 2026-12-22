@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Web Terminal</title>
+    <title>Web Terminal + noVNC</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
@@ -16,16 +16,42 @@
         </div>
         <div class="status" id="status">Connecting…</div>
         <div class="actions">
-          <button id="reconnect" type="button" title="Reconnect">Reconnect</button>
+          <button id="reconnect" type="button" title="Reconnect terminal">Reconnect</button>
           <button id="clear" type="button" title="Clear terminal">Clear</button>
         </div>
       </header>
-      <main class="terminal-wrap">
-        <div id="terminal"></div>
-      </main>
+
+      <div class="layout">
+        <section class="panel terminal-panel">
+          <div class="panel-head">
+            <div class="panel-title">Shell (xterm.js + node-pty)</div>
+            <div class="panel-meta" id="dims"></div>
+          </div>
+          <main class="terminal-wrap">
+            <div id="terminal"></div>
+          </main>
+        </section>
+
+        <section class="panel vnc-panel">
+          <div class="panel-head">
+            <div class="panel-title">Desktop (noVNC)</div>
+            <div class="panel-actions">
+              <a class="link-btn" href="/desktop" target="_blank" rel="noopener">Open full screen</a>
+              <button id="reload-vnc" type="button" title="Reload noVNC">Reload</button>
+            </div>
+          </div>
+          <div class="vnc-wrap">
+            <iframe id="vnc-frame" title="noVNC desktop" src="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify"></iframe>
+          </div>
+          <div class="panel-foot">
+            <span>If the desktop is blank, the container may still be starting Xvfb/x11vnc/websockify.</span>
+          </div>
+        </section>
+      </div>
+
       <footer class="hint">
-        <span>Powered by xterm.js + node-pty + WebSocket</span>
-        <span id="dims"></span>
+        <span>Powered by xterm.js + node-pty + WebSocket + noVNC</span>
+        <span id="vnc-status">Desktop: loading…</span>
       </footer>
     </div>
 
