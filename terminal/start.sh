@@ -16,10 +16,9 @@ export TTYD_MAX_CLIENTS="${TTYD_MAX_CLIENTS:-5}"
 export TTYD_PING_INTERVAL="${TTYD_PING_INTERVAL:-5}"
 export TTYD_CHECK_ORIGIN="${TTYD_CHECK_ORIGIN:-0}"
 export TTYD_READONLY="${TTYD_READONLY:-0}"
-export SETUP_LLMFIT_FALLBACK="${SETUP_LLMFIT_FALLBACK:-1}"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-/data/config}"
 
-mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix "${XDG_CONFIG_HOME}/opencode" 2>/dev/null || true
+mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix "${XDG_CONFIG_HOME}" 2>/dev/null || true
 
 # Pick a free X display so a stale :0 lock never breaks Xvfb/x11vnc.
 CHOSEN_DISPLAY=""
@@ -31,15 +30,6 @@ for n in 0 1 2 3 4 5 6 7 8 9; do
 done
 export DISPLAY="${CHOSEN_DISPLAY:-${DISPLAY:-:0}}"
 
-# Optional: prepare llmfit fallback metadata/config (no Ollama pull/start by default)
-if [ "${SETUP_LLMFIT_FALLBACK}" = "1" ] && [ -x /app/install.sh ]; then
-  ARGS=(--skip-opencode --skip-ollama --skip-wrapper)
-  if [ -n "${LLMFIT_FALLBACK_MODEL_TAG:-}" ]; then
-    ARGS+=(--model "${LLMFIT_FALLBACK_MODEL_TAG}")
-  fi
-  echo "[start] preparing llmfit fallback config (best-effort)"
-  bash /app/install.sh "${ARGS[@]}" >/tmp/llmfit-setup.log 2>&1 || echo "[start] llmfit setup skipped/failed (see /tmp/llmfit-setup.log)"
-fi
 
 cleanup() {
   local pids=("${TTYD_PID:-}" "${X11VNC_PID:-}" "${FLUXBOX_PID:-}" "${XVFB_PID:-}")

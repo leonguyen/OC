@@ -1,4 +1,4 @@
-# eLO — Web Terminal + noVNC Desktop + OpenCode/llmfit
+# eLO — Web Terminal + noVNC Desktop (ttyd)
 
 Browser-accessible Linux shell and desktop, deployable as a single Docker web service on Render.com.
 
@@ -20,7 +20,6 @@ All served from one Render port (`PORT`), so no extra WebSocket ports are needed
 - `public/index.html` + `public/client.js`: xterm.js terminal UI with links to `/ttyd/` and `/novnc.html`.
 - `public/novnc.html`: standard noVNC UI (`/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify`); `public/novnc-lite.html`: minimal direct `RFB` fallback.
 - `terminal/start.sh`: picks a free X display, starts Xvfb + fluxbox + x11vnc on TCP 5900 **and waits until VNC is accepting connections**, starts ttyd and waits for it, then `exec node dist/pty-server.js`.
-- `install.sh`: installs/configures OpenCode + llmfit local fallback metadata (best-effort at startup).
 
 ## Local (Node.js)
 
@@ -72,10 +71,6 @@ Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 | `VNC_HOST` | `127.0.0.1` | VNC backend host for `/websockify` |
 | `VNC_PORT` | `5900` | VNC backend TCP port for `/websockify` |
 | `NOVNC_DIR` | `/usr/share/novnc` | noVNC static assets directory |
-| `SETUP_LLMFIT_FALLBACK` | `1` | Prepare llmfit fallback config on startup |
-| `LLMFIT_FALLBACK_MODEL_TAG` | auto | Force a local fallback model tag (e.g. `qwen2.5-coder:1.5b`) |
-
-Add provider API keys (e.g. `OPENAI_API_KEY`) as Render environment variables in the dashboard (never commit secrets).
 
 ### Pantheon WordPress + WPTerm bridge
 
@@ -83,6 +78,4 @@ Pantheon (PHP-only) cannot run Docker, Node daemons, WebSockets, or Xvfb/noVNC. 
 
 ### Notes
 
-- Ollama is **not** started/pulled in the container by default (keeps deploy lightweight); fallback config metadata is still generated.
-- Legacy standalone OpenCode image remains in `./Dockerfile` + `docker-entrypoint.sh` (`docker build -t opencode-llmfit .`).
 - Legacy JS implementation is kept under `terminal/` (`server.js`, `package.json`, `public/`) for reference; the deployed image uses the TypeScript `server/*.ts` build.

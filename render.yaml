@@ -41,30 +41,9 @@ services:
         value: 127.0.0.1
       - key: VNC_PORT
         value: "5900"
-      - key: SETUP_LLMFIT_FALLBACK
-        value: "1"
-      # Optional: force a specific local fallback model tag used by llmfit config
-      # - key: LLMFIT_FALLBACK_MODEL_TAG
-      #   value: qwen2.5-coder:1.5b
       #
       # Shared secret for the WPTerm -> Render exec bridge (POST /api/exec).
       # Set a strong value in the Render Dashboard (e.g. openssl rand -hex 32),
       # and set the same value as ELO_RENDER_TOKEN on Pantheon.
       - key: ELO_RENDER_TOKEN
         sync: false
-      # Optional provider credentials (set in Render Dashboard, not in repo):
-      # - key: OPENAI_API_KEY
-      #   sync: false
-
-  # (Legacy) OpenCode web/API-only service. Uncomment if a separate API-only service is needed.
-  # - type: web
-  #   name: opencode-llmfit
-  #   runtime: docker
-  #   dockerfilePath: ./Dockerfile
-  #   autoDeploy: true
-  #   healthCheckPath: /
-  #   envVars:
-  #     - key: HOST
-  #       value: 0.0.0.0
-  #     - key: SETUP_LLMFIT_FALLBACK
-  #       value: "1"
