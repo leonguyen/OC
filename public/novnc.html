@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>noVNC Desktop</title>
     <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/novnc/app/styles/base.css" />
   </head>
   <body class="desktop-body">
     <header class="toolbar">
@@ -13,55 +12,32 @@
         <span class="dot"></span>
         <span>noVNC Desktop</span>
       </div>
-      <div class="status" id="status">Connecting to VNC…</div>
+      <div class="status" id="status">Connecting to VNC (TCP 5900)…</div>
       <div class="actions">
-        <a class="link-btn" href="/">← Web Terminal</a>
-        <button id="reconnect" type="button">Reconnect</button>
+        <a class="link-btn" href="/">Web Terminal</a>
+        <a class="link-btn" href="/ttyd/">ttyd</a>
+        <a class="link-btn" href="/novnc-lite.html">Minimal noVNC</a>
+        <button id="reload" type="button">Reload</button>
       </div>
     </header>
 
-    <main id="desktop" class="desktop"></main>
+    <iframe id="vnc-frame" class="desktop" title="noVNC desktop"
+      src="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify"></iframe>
 
     <footer class="hint">
       <span>noVNC --WebSocket /websockify--> TCP 5900 (x11vnc / Xvfb)</span>
-      <a href="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify">Full noVNC UI</a>
+      <a href="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify" target="_blank" rel="noopener">Open full-screen noVNC</a>
     </footer>
 
-    <script type="module">
-      import RFB from '/novnc/core/rfb.js';
-
-      const statusEl = document.getElementById('status');
-      const target = document.getElementById('desktop');
-      let rfb = null;
-
-      function setStatus(text, cls) {
-        statusEl.textContent = text;
-        statusEl.className = 'status ' + (cls || '');
-      }
-
-      function connect() {
-        if (rfb) {
-          try { rfb.disconnect(); } catch {}
-        }
-        const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-        const url = `${proto}://${window.location.host}/websockify`;
-        setStatus(`Connecting to ${url} …`);
-        rfb = new RFB(target, url, { wsProtocols: ['binary'] });
-        rfb.scaleViewport = true;
-        rfb.resizeSession = true;
-
-        rfb.addEventListener('connect', () => setStatus('Connected to desktop', 'ok'));
-        rfb.addEventListener('disconnect', (e) => {
-          setStatus(e?.detail?.reason || 'Disconnected. Reconnecting…', 'err');
-          setTimeout(connect, 2000);
-        });
-        rfb.addEventListener('credentialsrequired', () => {
-          setStatus('VNC requires credentials (x11vnc is configured -nopw)', 'err');
-        });
-      }
-
-      document.getElementById('reconnect').addEventListener('click', connect);
-      connect();
+    <script>
+      const frame = document.getElementById('vnc-frame');
+      const status = document.getElementById('status');
+      frame.addEventListener('load', () => { status.textContent = 'noVNC UI loaded (connecting via /websockify → TCP 5900)'; status.className = 'status ok'; });
+      document.getElementById('reload').addEventListener('click', () => {
+        status.textContent = 'Reloading noVNC…';
+        status.className = 'status';
+        frame.src = '/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify&_ts=' + Date.now();
+      });
     </script>
   </body>
 </html>

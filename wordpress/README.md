@@ -71,8 +71,9 @@ php /code/wp-content/plugins/elo-wpterm-bridge/bin/elo.php "whoami && pwd"
 
 Commands with colors/ANSI work (WPTerm's xterm.js UI renders output from the Render PTY). Output is capped at 1 MiB and each command times out after 60s by default (`ELO_EXEC_TIMEOUT_MS` on Render).
 
-The full browser terminal and noVNC desktop remain on Render:
-- `https://xterm-web-terminal.onrender.com/` — xterm.js + node-pty WebSocket
+The full browser terminals and noVNC desktop remain on Render:
+- `https://xterm-web-terminal.onrender.com/` — xterm.js + node-pty WebSocket (`/ws`)
+- `https://xterm-web-terminal.onrender.com/ttyd/` — ttyd WebSocket (`/ttyd/ws`)
 - `https://xterm-web-terminal.onrender.com/novnc.html` — noVNC → `/websockify` → TCP 5900
 
 The Pantheon admin page (**Tools → eLO Bridge**) shows connection status, WPTerm usage, and a "Test Render exec" button.

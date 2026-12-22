@@ -4,19 +4,20 @@ Browser-accessible Linux shell and desktop, deployable as a single Docker web se
 
 ```
 Browser
-├── index.html   -> xterm.js --WebSocket /ws         ─┐
-└── novnc.html   -> noVNC    --WebSocket /websockify ─┤
-                                                     ▼
-Linux backend host (terminal/Dockerfile)
-├── server/pty-server.ts   -> node-pty      -> /bin/bash
-└── server/novnc-proxy.ts  -> TCP 5900      -> x11vnc / Xvfb
+├── /          -> xterm.js --WebSocket /ws          -> server/pty-server.ts -> node-pty -> /bin/bash
+├── /ttyd/     -> ttyd     --WebSocket /ttyd/ws      -> server/ttyd-proxy.ts -> ttyd (libwebsockets)
+└── /novnc.html-> noVNC    --WebSocket /websockify   -> server/novnc-proxy.ts -> TCP 5900 (x11vnc/Xvfb)
 ```
 
+All served from one Render port (`PORT`), so no extra WebSocket ports are needed.
+
 - `server/pty-server.ts`: HTTP + WebSocket (`/ws`) server, spawns `/bin/bash` via `node-pty`.
-- `server/novnc-proxy.ts`: WebSocket (`/websockify`) ↔ TCP 5900 tunnel (websockify-compatible) plus `/novnc` static assets and `/desktop`.
-- `public/index.html` + `public/client.js`: xterm.js terminal UI.
-- `public/novnc.html`: noVNC desktop UI (ES module `RFB` connecting to `/websockify`).
-- `terminal/start.sh`: starts Xvfb, fluxbox, x11vnc on TCP 5900, then `node dist/pty-server.js`.
+- `server/novnc-proxy.ts`: WebSocket (`/websockify`, subprotocol `binary`) ↔ TCP 5900 tunnel plus `/novnc` static assets and `/desktop`.
+- `server/ttyd-proxy.ts`: reverse proxy for ttyd at `/ttyd/` (preserves `--base-path /ttyd` and WebSocket subprotocol `tty`).
+- `server/api-exec.ts`: authenticated `POST /api/exec` bridge used by Pantheon WPTerm.
+- `public/index.html` + `public/client.js`: xterm.js terminal UI with links to `/ttyd/` and `/novnc.html`.
+- `public/novnc.html`: standard noVNC UI (`/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify`); `public/novnc-lite.html`: minimal direct `RFB` fallback.
+- `terminal/start.sh`: picks a free X display, starts Xvfb + fluxbox + x11vnc on TCP 5900 **and waits until VNC is accepting connections**, starts ttyd and waits for it, then `exec node dist/pty-server.js`.
 - `install.sh`: installs/configures OpenCode + llmfit local fallback metadata (best-effort at startup).
 
 ## Local (Node.js)
@@ -38,7 +39,7 @@ docker build -f terminal/Dockerfile -t elo-terminal .
 docker run --rm -p 3000:3000 elo-terminal
 ```
 
-Open `http://localhost:3000` for the terminal and `http://localhost:3000/novnc.html` for the desktop.
+Open `http://localhost:3000/` (xterm.js), `http://localhost:3000/ttyd/` (ttyd), and `http://localhost:3000/novnc.html` (noVNC desktop). `GET /healthz` reports which backends are enabled.
 
 ### Render Blueprint (recommended)
 
@@ -55,7 +56,9 @@ Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PORT` | `3000` | HTTP/WebSocket listen port (Render sets this) |
-| `ENABLE_NOVNC` | `1` | Set `0` for terminal-only (no Xvfb/x11vnc) |
+| `ENABLE_NOVNC` | `1` | Set `0` to disable Xvfb/x11vnc & noVNC |
+| `ENABLE_TTYD` | `1` | Set `0` to disable the `/ttyd/` terminal |
+| `TTYD_CREDENTIALS` | unset | Optional `user:pass` basic auth for ttyd |
 | `VNC_HOST` | `127.0.0.1` | VNC backend host for `/websockify` |
 | `VNC_PORT` | `5900` | VNC backend TCP port for `/websockify` |
 | `NOVNC_DIR` | `/usr/share/novnc` | noVNC static assets directory |

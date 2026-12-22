@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>noVNC Desktop (minimal RFB)</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/novnc/app/styles/base.css" />
+  </head>
+  <body class="desktop-body">
+    <header class="toolbar">
+      <div class="title"><span class="dot"></span><span>noVNC Desktop (minimal)</span></div>
+      <div class="status" id="status">Connecting to VNC…</div>
+      <div class="actions">
+        <a class="link-btn" href="/novnc.html">Full noVNC UI</a>
+        <a class="link-btn" href="/">Web Terminal</a>
+        <button id="reconnect" type="button">Reconnect</button>
+      </div>
+    </header>
+
+    <main id="desktop" class="desktop"></main>
+
+    <footer class="hint">
+      <span>noVNC core/rfb.js --WebSocket /websockify--> TCP 5900</span>
+      <a href="/ttyd/">ttyd terminal →</a>
+    </footer>
+
+    <script type="module">
+      import RFB from '/novnc/core/rfb.js';
+
+      const statusEl = document.getElementById('status');
+      const target = document.getElementById('desktop');
+      let rfb = null;
+
+      function setStatus(text, cls) {
+        statusEl.textContent = text;
+        statusEl.className = 'status ' + (cls || '');
+      }
+
+      function connect() {
+        if (rfb) { try { rfb.disconnect(); } catch {} }
+        const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+        const url = `${proto}://${window.location.host}/websockify`;
+        setStatus(`Connecting to ${url} …`);
+        rfb = new RFB(target, url, { wsProtocols: ['binary'] });
+        rfb.scaleViewport = true;
+        rfb.resizeSession = true;
+        rfb.addEventListener('connect', () => setStatus('Connected to desktop', 'ok'));
+        rfb.addEventListener('disconnect', (e) => {
+          setStatus(e?.detail?.reason || 'Disconnected. Reconnecting…', 'err');
+          setTimeout(connect, 2000);
+        });
+        rfb.addEventListener('credentialsrequired', () => setStatus('VNC requires credentials', 'err'));
+      }
+
+      document.getElementById('reconnect').addEventListener('click', connect);
+      connect();
+    </script>
+  </body>
+</html>

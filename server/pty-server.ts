@@ -6,12 +6,14 @@
  *   Browser novnc.html   -> noVNC    --WebSocket /websockify -> TCP 5900 (x11vnc)
  */
 import http from 'http';
+import net from 'net';
 import path from 'path';
 import express from 'express';
 import * as pty from 'node-pty';
 import WebSocket from 'ws';
 import { attachNovncProxy } from './novnc-proxy';
 import { attachApiExec } from './api-exec';
+import { attachTtydProxy } from './ttyd-proxy';
 
 export interface PtyServerOptions {
   shell?: string;
@@ -128,6 +130,22 @@ export function attachPtyServer(
   return wss;
 }
 
+function tcpReady(host: string, port: number, timeoutMs = 400): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = net.connect(port, host);
+    let settled = false;
+    const done = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      sock.destroy();
+      resolve(ok);
+    };
+    sock.setTimeout(timeoutMs, () => done(false));
+    sock.on('connect', () => done(true));
+    sock.on('error', () => done(false));
+  });
+}
+
 export function createApp(options: PtyServerOptions = {}): PtyServerHandle {
   const app = express();
   const server = http.createServer(app);
@@ -135,21 +153,35 @@ export function createApp(options: PtyServerOptions = {}): PtyServerHandle {
 
   app.use(express.static(publicDir));
 
-  app.get('/healthz', (_req, res) => {
+  app.get('/healthz', async (_req, res) => {
     const novncEnabled = process.env.ENABLE_NOVNC !== '0';
+    const ttydEnabled = process.env.ENABLE_TTYD !== '0';
+    const vncHost = process.env.VNC_HOST || '127.0.0.1';
+    const vncPort = Number(process.env.VNC_PORT || 5900);
+    const ttydHost = process.env.TTYD_HOST || '127.0.0.1';
+    const ttydPort = Number(process.env.TTYD_PORT || 7681);
+    const [vncReady, ttydReady] = await Promise.all([
+      novncEnabled ? tcpReady(vncHost, vncPort) : Promise.resolve(false),
+      ttydEnabled ? tcpReady(ttydHost, ttydPort) : Promise.resolve(false),
+    ]);
     res.status(200).json({
       ok: true,
       shell: path.basename(options.shell || process.env.SHELL || '/bin/bash'),
       ws: '/ws',
       novnc: novncEnabled,
       websockify: novncEnabled ? '/websockify' : null,
-      vnc: `${process.env.VNC_HOST || '127.0.0.1'}:${process.env.VNC_PORT || 5900}`,
+      vnc: `${vncHost}:${vncPort}`,
+      vncReady,
       apiExec: Boolean(process.env.ELO_RENDER_TOKEN) ? '/api/exec' : null,
+      ttyd: ttydEnabled ? '/ttyd/' : null,
+      ttydReady,
+      desktop: novncEnabled ? '/novnc.html' : null,
     });
   });
 
   attachApiExec(app);
   const novnc = attachNovncProxy(app, server);
+  attachTtydProxy(app, server);
   const ptyWss = attachPtyServer(server, options);
 
   return { app, server, ptyWss, novnc };
@@ -162,8 +194,9 @@ if (require.main === module) {
 
   server.listen(port, host, () => {
     console.log(`[pty-server] listening on http://${host}:${port}`);
-    console.log('[pty-server] terminal UI:  /          (xterm.js -> /ws)');
-    console.log('[pty-server] desktop UI:   /novnc.html (noVNC -> /websockify -> TCP 5900)');
+    console.log('[pty-server] xterm.js UI:  /          (WebSocket /ws -> node-pty)');
+    console.log('[pty-server] ttyd UI:      /ttyd/     (WebSocket /ttyd/ws -> ttyd)');
+    console.log('[pty-server] noVNC UI:     /novnc.html (WebSocket /websockify -> TCP 5900)');
   });
 
   const shutdown = () => {

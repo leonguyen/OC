@@ -23,6 +23,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # Install OpenCode + llmfit (available inside the web terminal)
+# Install ttyd (web terminal over WebSocket, serves /ttyd/ via our proxy)
+RUN set -eux; \
+    arch="$(dpkg --print-architecture)"; \
+    case "$arch" in \
+      amd64) ttyd_arch=x86_64 ;; \
+      arm64) ttyd_arch=aarch64 ;; \
+      *) ttyd_arch="" ;; \
+    esac; \
+    if [ -n "$ttyd_arch" ]; then \
+      curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${ttyd_arch}" -o /usr/local/bin/ttyd \
+      && chmod +x /usr/local/bin/ttyd; \
+    else \
+      apt-get update && apt-get install -y --no-install-recommends ttyd && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 RUN curl -fsSL https://opencode.ai/v2/install | bash || true
 ENV PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:${PATH}"
 RUN curl -fsSL https://raw.githubusercontent.com/AlexsJones/llmfit/main/install.sh | sh -s -- --local || true
@@ -52,9 +67,13 @@ ENV HOME=/home/appuser
 ENV SHELL=/bin/bash
 ENV DISPLAY=:0
 ENV ENABLE_NOVNC=1
+ENV ENABLE_TTYD=1
 ENV NOVNC_DIR=/usr/share/novnc
 ENV VNC_HOST=127.0.0.1
 ENV VNC_PORT=5900
+ENV TTYD_HOST=127.0.0.1
+ENV TTYD_PORT=7681
+ENV TTYD_BASE_PATH=/ttyd
 ENV PATH="/home/appuser/.opencode/bin:/home/appuser/.local/bin:/usr/local/bin:${PATH}"
 
 EXPOSE 3000
