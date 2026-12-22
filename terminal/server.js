@@ -16,7 +16,13 @@ const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/healthz', (_req, res) => {
-  res.status(200).json({ ok: true, novnc: ENABLE_NOVNC });
+  res.status(200).json({
+    ok: true,
+    novnc: ENABLE_NOVNC,
+    shell: path.basename(SHELL),
+    ws: '/ws',
+    desktop: ENABLE_NOVNC ? '/desktop' : null,
+  });
 });
 
 app.get('/desktop', (_req, res) => {

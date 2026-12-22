@@ -10,8 +10,19 @@ export WEBSOCKIFY_HOST="${WEBSOCKIFY_HOST:-127.0.0.1}"
 export WEBSOCKIFY_PORT="${WEBSOCKIFY_PORT:-6080}"
 export VNC_HOST="${VNC_HOST:-127.0.0.1}"
 export VNC_PORT="${VNC_PORT:-5900}"
+export SETUP_LLMFIT_FALLBACK="${SETUP_LLMFIT_FALLBACK:-1}"
 
-mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix 2>/dev/null || true
+mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix "${XDG_CONFIG_HOME:-$HOME/.config}/opencode" 2>/dev/null || true
+
+# Optional: prepare llmfit fallback metadata/config (no Ollama pull/start by default)
+if [ "${SETUP_LLMFIT_FALLBACK}" = "1" ] && [ -x /app/install.sh ]; then
+  ARGS=(--skip-opencode --skip-ollama --skip-wrapper)
+  if [ -n "${LLMFIT_FALLBACK_MODEL_TAG:-}" ]; then
+    ARGS+=(--model "${LLMFIT_FALLBACK_MODEL_TAG}")
+  fi
+  echo "[start] preparing llmfit fallback config (best-effort)"
+  bash /app/install.sh "${ARGS[@]}" >/tmp/llmfit-setup.log 2>&1 || echo "[start] llmfit setup skipped/failed (see /tmp/llmfit-setup.log)"
+fi
 
 cleanup() {
   local pids=("${WEBSOCKIFY_PID:-}" "${X11VNC_PID:-}" "${FLUXBOX_PID:-}" "${XVFB_PID:-}")
