@@ -35,6 +35,7 @@ LLMFIT_LOCAL=""
 SKIP_OPENCODE=""
 SKIP_LLMFIT=""
 SKIP_OLLAMA=""
+SKIP_WRAPPER=""
 DRY_RUN=""
 FORCED_MODEL=""
 
@@ -64,6 +65,7 @@ Options:
   --skip-opencode    Skip OpenCode install steps (curl + npm)
   --skip-llmfit      Skip llmfit install (assume already installed)
   --skip-ollama      Skip Ollama install/start/pull
+  --skip-wrapper     Skip installing the opencode fallback wrapper
   --model TAG        Force an Ollama model tag (e.g. qwen2.5-coder:7b)
   --dry-run          Show actions without making changes
   -h, --help         Show this help
@@ -77,6 +79,7 @@ parse_args() {
       --skip-opencode) SKIP_OPENCODE="1" ;;
       --skip-llmfit) SKIP_LLMFIT="1" ;;
       --skip-ollama) SKIP_OLLAMA="1" ;;
+      --skip-wrapper) SKIP_WRAPPER="1" ;;
       --model) shift; [ $# -gt 0 ] || err "--model requires a value"; FORCED_MODEL="$1" ;;
       --dry-run) DRY_RUN="1" ;;
       -h|--help) usage; exit 0 ;;
@@ -399,6 +402,10 @@ PY
 # --- Step 6: install wrapper --------------------------------------------------
 install_wrapper() {
   local tag="$1"
+  if [ -n "$SKIP_WRAPPER" ]; then
+    info "Skipping OpenCode wrapper install (--skip-wrapper)"
+    return
+  fi
   info "Installing OpenCode auto-fallback wrapper..."
 
   local real=""

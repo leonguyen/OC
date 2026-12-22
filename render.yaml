@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: opencode-llmfit
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    autoDeploy: true
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: SETUP_LLMFIT_FALLBACK
+        value: "1"
+      # Optional: force a specific local fallback model tag used by llmfit/wrapper config
+      # - key: LLMFIT_FALLBACK_MODEL_TAG
+      #   value: qwen2.5-coder:7b
+      #
+      # Optional provider credentials (set in Render Dashboard, not in repo):
+      # - key: OPENAI_API_KEY
+      #   sync: false
