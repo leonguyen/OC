@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# eLO WPTerm -> Render bridge CLI helper.
+# Usage (inside WPTerm): /code/wp-content/plugins/elo-wpterm-bridge/bin/elo "whoami && pwd"
+# Reads ELO_RENDER_URL / ELO_RENDER_TOKEN from env, wp-config constants (via PHP),
+# or uploads/elo-bridge/config.json written by `wp elo configure`.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_FILE="${ELO_BRIDGE_CONFIG:-$(cd "$SCRIPT_DIR/../../.." && pwd)/uploads/elo-bridge/config.json}"
+
+URL="${ELO_RENDER_URL:-}"
+TOKEN="${ELO_RENDER_TOKEN:-}"
+
+# Fall back to config written by `wp elo configure`, or to wp-config.php constants.
+if [ -z "${URL}${TOKEN}" ] && [ -f "$CONFIG_FILE" ]; then
+  if command -v php >/dev/null 2>&1; then
+    while IFS='=' read -r key val; do
+      case "$key" in
+        ELO_RENDER_URL)   [ -z "$URL" ]   && URL="$val" ;;
+        ELO_RENDER_TOKEN) [ -z "$TOKEN" ] && TOKEN="$val" ;;
+      esac
+    done < <(php -r '$c=json_decode((string)@file_get_contents($argv[1]),true); if(!is_array($c)) exit; foreach(["ELO_RENDER_URL"=>"url","ELO_RENDER_TOKEN"=>"token"] as $k=>$v){ if(!empty($c[$v])) echo $k."=".$c[$v]."\n"; }' "$CONFIG_FILE")
+  fi
+fi
+
+if [ -z "${URL}${TOKEN}" ] && command -v php >/dev/null 2>&1; then
+  WP_CONFIG="$(cd "$SCRIPT_DIR/../../../.." && pwd)/wp-config.php"
+  if [ -f "$WP_CONFIG" ]; then
+    while IFS='=' read -r key val; do
+      case "$key" in
+        ELO_RENDER_URL)   [ -z "$URL" ]   && URL="$val" ;;
+        ELO_RENDER_TOKEN) [ -z "$TOKEN" ] && TOKEN="$val" ;;
+      esac
+    done < <(php -r '
+      $cfg=$argv[1]; $src=file_get_contents($cfg); $defined=[];
+      foreach(["ELO_RENDER_URL","ELO_RENDER_TOKEN"] as $k){
+        if(preg_match("/define\s*\(\s*[\x27\"]".preg_quote($k,"/")."[\x27\"]\s*,\s*([^)]+)\)/",$src,$m)){
+          $v=trim($m[1]); if(preg_match("/^[\x27\"](.*)[\x27\"]$/s",$v,$q)) $v=$q[1];
+          echo $k."=".$v."\n";
+        }
+      }' "$WP_CONFIG")
+  fi
+fi
+
+if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
+  echo "elo: ELO_RENDER_URL / ELO_RENDER_TOKEN not configured (set env vars or run: wp elo configure --url=... --token=...)" >&2
+  exit 2
+fi
+
+if [ $# -eq 0 ]; then
+  echo "usage: elo <command> [args...]" >&2
+  exit 2
+fi
+
+HEADERS="$(mktemp)"
+trap 'rm -f "$HEADERS"' EXIT
+
+status=0
+curl -sS --max-time 120 \
+  -D "$HEADERS" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: text/plain; charset=utf-8' \
+  -H 'Accept: text/plain' \
+  -X POST --data-binary "$*" \
+  "${URL%/}/api/exec" || status=$?
+
+if [ "$status" -ne 0 ]; then
+  echo "elo: request failed (curl exit $status)" >&2
+  exit "$status"
+fi
+
+exit_code="$(awk 'tolower($1)=="x-elo-exit-code:"{gsub(/\r/,"",$2); print $2}' "$HEADERS" | tail -1)"
+exit "${exit_code:-0}"

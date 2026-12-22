@@ -24,6 +24,11 @@ services:
       # - key: LLMFIT_FALLBACK_MODEL_TAG
       #   value: qwen2.5-coder:1.5b
       #
+      # Shared secret for the WPTerm -> Render exec bridge (POST /api/exec).
+      # Set a strong value in the Render Dashboard (e.g. openssl rand -hex 32),
+      # and set the same value as ELO_RENDER_TOKEN on Pantheon.
+      - key: ELO_RENDER_TOKEN
+        sync: false
       # Optional provider credentials (set in Render Dashboard, not in repo):
       # - key: OPENAI_API_KEY
       #   sync: false

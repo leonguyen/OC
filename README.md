@@ -64,6 +64,10 @@ Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 
 Add provider API keys (e.g. `OPENAI_API_KEY`) as Render environment variables in the dashboard (never commit secrets).
 
+### Pantheon WordPress + WPTerm bridge
+
+Pantheon (PHP-only) cannot run Docker, Node daemons, WebSockets, or Xvfb/noVNC. To get terminal access from a Pantheon WordPress site, deploy `render.yaml` on Render and install the `wordpress/wp-content/plugins/elo-wpterm-bridge` plugin plus official WPTerm on Pantheon. It forwards WPTerm commands over authenticated HTTPS (`POST /api/exec`, Bearer `ELO_RENDER_TOKEN`) to `server/api-exec.ts` → `node-pty` → `/bin/bash` on Render. See [wordpress/README.md](wordpress/README.md) for the full setup.
+
 ### Notes
 
 - Ollama is **not** started/pulled in the container by default (keeps deploy lightweight); fallback config metadata is still generated.

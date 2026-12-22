@@ -1,0 +1,9 @@
+# Copy to the root of your Pantheon WordPress site repository.
+# Pantheon docs: https://docs.pantheon.io/pantheon-yml
+api_version: 1
+php_version: 8.2
+
+# Keep the bridge config and CLI helpers off the public web.
+protected_web_paths:
+  - /wp-content/uploads/elo-bridge/*
+  - /wp-content/plugins/elo-wpterm-bridge/bin/*

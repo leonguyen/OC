@@ -11,6 +11,7 @@ import express from 'express';
 import * as pty from 'node-pty';
 import WebSocket from 'ws';
 import { attachNovncProxy } from './novnc-proxy';
+import { attachApiExec } from './api-exec';
 
 export interface PtyServerOptions {
   shell?: string;
@@ -143,9 +144,11 @@ export function createApp(options: PtyServerOptions = {}): PtyServerHandle {
       novnc: novncEnabled,
       websockify: novncEnabled ? '/websockify' : null,
       vnc: `${process.env.VNC_HOST || '127.0.0.1'}:${process.env.VNC_PORT || 5900}`,
+      apiExec: Boolean(process.env.ELO_RENDER_TOKEN) ? '/api/exec' : null,
     });
   });
 
+  attachApiExec(app);
   const novnc = attachNovncProxy(app, server);
   const ptyWss = attachPtyServer(server, options);
 
