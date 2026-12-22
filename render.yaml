@@ -1,4 +1,5 @@
 services:
+  # Existing OpenCode + llmfit web/API service
   - type: web
     name: opencode-llmfit
     runtime: docker
@@ -17,3 +18,16 @@ services:
       # Optional provider credentials (set in Render Dashboard, not in repo):
       # - key: OPENAI_API_KEY
       #   sync: false
+
+  # Web terminal (xterm.js + node-pty over WebSocket)
+  - type: web
+    name: xterm-web-terminal
+    runtime: docker
+    dockerfilePath: ./terminal/Dockerfile
+    dockerContext: ./terminal
+    autoDeploy: true
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # PORT is provided by Render automatically; the app reads process.env.PORT.
