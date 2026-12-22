@@ -12,10 +12,31 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # noVNC desktop (Xvfb + x11vnc) -> /novnc.html, WebSocket /websockify
       - key: ENABLE_NOVNC
         value: "1"
+      # ttyd web terminal (https://github.com/tsl0922/ttyd) proxied at /ttyd/
       - key: ENABLE_TTYD
         value: "1"
+      - key: TTYD_HOST
+        value: 127.0.0.1
+      - key: TTYD_PORT
+        value: "7681"
+      - key: TTYD_BASE_PATH
+        value: /ttyd
+      - key: TTYD_SHELL
+        value: /bin/bash -l
+      # Optional ttyd hardening/tuning (see https://github.com/tsl0922/ttyd):
+      # - key: TTYD_MAX_CLIENTS
+      #   value: "5"
+      # - key: TTYD_PING_INTERVAL
+      #   value: "5"
+      # - key: TTYD_CHECK_ORIGIN
+      #   value: "1"
+      # - key: TTYD_READONLY
+      #   value: "0"
+      # - key: TTYD_CREDENTIALS
+      #   sync: false
       - key: VNC_HOST
         value: 127.0.0.1
       - key: VNC_PORT

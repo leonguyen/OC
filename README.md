@@ -9,6 +9,8 @@ Browser
 └── /novnc.html-> noVNC    --WebSocket /websockify   -> server/novnc-proxy.ts -> TCP 5900 (x11vnc/Xvfb)
 ```
 
+`ttyd` (https://github.com/tsl0922/ttyd) is installed from the official release binary in `terminal/Dockerfile` (`TTYD_VERSION` build arg, default `1.7.7`), started by `terminal/start.sh` on `127.0.0.1:7681` with `--base-path /ttyd`, and reverse-proxied through the single public port by `server/ttyd-proxy.ts` (preserving the `tty` WebSocket subprotocol).
+
 All served from one Render port (`PORT`), so no extra WebSocket ports are needed.
 
 - `server/pty-server.ts`: HTTP + WebSocket (`/ws`) server, spawns `/bin/bash` via `node-pty`.
@@ -58,7 +60,15 @@ Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 | `PORT` | `3000` | HTTP/WebSocket listen port (Render sets this) |
 | `ENABLE_NOVNC` | `1` | Set `0` to disable Xvfb/x11vnc & noVNC |
 | `ENABLE_TTYD` | `1` | Set `0` to disable the `/ttyd/` terminal |
+| `TTYD_HOST` | `127.0.0.1` | ttyd backend host for `/ttyd/` |
+| `TTYD_PORT` | `7681` | ttyd backend TCP port |
+| `TTYD_BASE_PATH` | `/ttyd` | ttyd `--base-path` (must match the proxy prefix) |
 | `TTYD_CREDENTIALS` | unset | Optional `user:pass` basic auth for ttyd |
+| `TTYD_SHELL` | `/bin/bash -l` | Command started by ttyd |
+| `TTYD_MAX_CLIENTS` | `5` | ttyd `-m` max simultaneous clients (`0` = unlimited) |
+| `TTYD_PING_INTERVAL` | `5` | ttyd `-P` WebSocket ping interval (seconds) |
+| `TTYD_CHECK_ORIGIN` | `0` | Set `1` to enable ttyd `-O` origin checking |
+| `TTYD_READONLY` | `0` | Set `1` to disable ttyd `-W` (read-only terminal) |
 | `VNC_HOST` | `127.0.0.1` | VNC backend host for `/websockify` |
 | `VNC_PORT` | `5900` | VNC backend TCP port for `/websockify` |
 | `NOVNC_DIR` | `/usr/share/novnc` | noVNC static assets directory |

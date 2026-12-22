@@ -23,7 +23,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && rm -rf /var/lib/apt/lists/*
 
 # Install OpenCode + llmfit (available inside the web terminal)
-# Install ttyd (web terminal over WebSocket, serves /ttyd/ via our proxy)
+# Install ttyd (web terminal over WebSocket, proxied at /ttyd/ by the Node server)
+# https://github.com/tsl0922/ttyd
+ARG TTYD_VERSION=1.7.7
 RUN set -eux; \
     arch="$(dpkg --print-architecture)"; \
     case "$arch" in \
@@ -32,11 +34,14 @@ RUN set -eux; \
       *) ttyd_arch="" ;; \
     esac; \
     if [ -n "$ttyd_arch" ]; then \
-      curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.${ttyd_arch}" -o /usr/local/bin/ttyd \
-      && chmod +x /usr/local/bin/ttyd; \
+      curl -fsSL "https://github.com/tsl0922/ttyd/releases/download/${TTYD_VERSION}/ttyd.${ttyd_arch}" -o /usr/local/bin/ttyd; \
     else \
       apt-get update && apt-get install -y --no-install-recommends ttyd && rm -rf /var/lib/apt/lists/*; \
-    fi
+      ttyd --version; \
+      exit 0; \
+    fi; \
+    chmod +x /usr/local/bin/ttyd; \
+    ttyd --version
 
 RUN curl -fsSL https://opencode.ai/v2/install | bash || true
 ENV PATH="/root/.opencode/bin:/root/.local/bin:/usr/local/bin:${PATH}"
@@ -46,7 +51,8 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 COPY package.json ./
 COPY public ./public
-COPY start.sh ./start.sh
+# start.sh lives in terminal/ (Render build context is repo root)
+COPY terminal/start.sh ./start.sh
 COPY install.sh ./install.sh
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 

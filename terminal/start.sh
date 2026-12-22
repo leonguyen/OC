@@ -11,7 +11,11 @@ export VNC_PORT="${VNC_PORT:-5900}"
 export TTYD_HOST="${TTYD_HOST:-127.0.0.1}"
 export TTYD_PORT="${TTYD_PORT:-7681}"
 export TTYD_BASE_PATH="${TTYD_BASE_PATH:-/ttyd}"
-export TTYD_SHELL="${TTYD_SHELL:-/bin/bash}"
+export TTYD_SHELL="${TTYD_SHELL:-/bin/bash -l}"
+export TTYD_MAX_CLIENTS="${TTYD_MAX_CLIENTS:-5}"
+export TTYD_PING_INTERVAL="${TTYD_PING_INTERVAL:-5}"
+export TTYD_CHECK_ORIGIN="${TTYD_CHECK_ORIGIN:-0}"
+export TTYD_READONLY="${TTYD_READONLY:-0}"
 export SETUP_LLMFIT_FALLBACK="${SETUP_LLMFIT_FALLBACK:-1}"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-/data/config}"
 
@@ -93,12 +97,22 @@ else
 fi
 
 if [ "$ENABLE_TTYD" != "0" ] && command -v ttyd >/dev/null 2>&1; then
-  TTYD_ARGS=(-p "$TTYD_PORT" -i "$TTYD_HOST" -b "$TTYD_BASE_PATH" -W -P 5)
+  TTYD_ARGS=(-p "$TTYD_PORT" -i "$TTYD_HOST" -b "$TTYD_BASE_PATH" -P "$TTYD_PING_INTERVAL")
+  if [ "$TTYD_MAX_CLIENTS" != "0" ]; then
+    TTYD_ARGS+=(-m "$TTYD_MAX_CLIENTS")
+  fi
+  if [ "$TTYD_READONLY" != "1" ]; then
+    TTYD_ARGS+=(-W)
+  fi
+  if [ "$TTYD_CHECK_ORIGIN" = "1" ]; then
+    TTYD_ARGS+=(-O)
+  fi
   if [ -n "${TTYD_CREDENTIALS:-}" ]; then
     TTYD_ARGS+=(-c "$TTYD_CREDENTIALS")
   fi
-  echo "[start] launching ttyd on ${TTYD_HOST}:${TTYD_PORT} (base-path ${TTYD_BASE_PATH})"
-  ttyd "${TTYD_ARGS[@]}" "$TTYD_SHELL" -l >/tmp/ttyd.log 2>&1 &
+  echo "[start] launching ttyd on ${TTYD_HOST}:${TTYD_PORT} (base-path ${TTYD_BASE_PATH}, max-clients ${TTYD_MAX_CLIENTS})"
+  # shellcheck disable=SC2086
+  ttyd "${TTYD_ARGS[@]}" ${TTYD_SHELL} >/tmp/ttyd.log 2>&1 &
   TTYD_PID=$!
 
   for i in $(seq 1 40); do
