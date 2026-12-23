@@ -12,32 +12,98 @@
         <span class="dot"></span>
         <span>noVNC Desktop</span>
       </div>
-      <div class="status" id="status">Connecting to VNC (TCP 5900)…</div>
+      <div class="status" id="status">Checking desktop backend…</div>
       <div class="actions">
         <a class="link-btn" href="/">Web Terminal</a>
         <a class="link-btn" href="/ttyd/">ttyd</a>
         <a class="link-btn" href="/novnc-lite.html">Minimal noVNC</a>
+        <a class="link-btn" id="fullscreen-link" href="/novnc/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=2000&path=websockify" target="_blank" rel="noopener">Full-screen</a>
         <button id="reload" type="button">Reload</button>
       </div>
     </header>
 
-    <iframe id="vnc-frame" class="desktop" title="noVNC desktop"
-      src="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify"></iframe>
+    <iframe id="vnc-frame" class="desktop" title="noVNC desktop"></iframe>
 
     <footer class="hint">
-      <span>noVNC --WebSocket /websockify--> TCP 5900 (x11vnc / Xvfb)</span>
-      <a href="/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify" target="_blank" rel="noopener">Open full-screen noVNC</a>
+      <span id="hint">noVNC --WebSocket /websockify--> TCP 5900 (x11vnc / Xvfb)</span>
+      <a href="/healthz" target="_blank" rel="noopener">healthz</a>
     </footer>
 
     <script>
       const frame = document.getElementById('vnc-frame');
       const status = document.getElementById('status');
-      frame.addEventListener('load', () => { status.textContent = 'noVNC UI loaded (connecting via /websockify → TCP 5900)'; status.className = 'status ok'; });
-      document.getElementById('reload').addEventListener('click', () => {
-        status.textContent = 'Reloading noVNC…';
-        status.className = 'status';
-        frame.src = '/novnc/vnc.html?autoconnect=1&resize=scale&path=websockify&_ts=' + Date.now();
+      const hint = document.getElementById('hint');
+      const fullscreen = document.getElementById('fullscreen-link');
+
+      // Use an absolute websockify path so noVNC connects to /websockify on this origin
+      // regardless of whether vnc.html is served from /novnc/ or another base.
+      const VNC_URL = '/novnc/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=2000&path=websockify';
+
+      function setStatus(text, cls) {
+        status.textContent = text;
+        status.className = 'status' + (cls ? ' ' + cls : '');
+      }
+
+      let attempts = 0;
+      const maxAttempts = 30;
+
+      async function loadDesktop(force) {
+        attempts++;
+        setStatus('Checking desktop backend… (' + attempts + '/' + maxAttempts + ')');
+        let h = null;
+        try {
+          const res = await fetch('/healthz', { cache: 'no-store' });
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('application/json')) {
+            h = await res.json();
+          } else {
+            const txt = await res.text();
+            h = { _raw: txt, _status: res.status };
+          }
+          if (h && h._raw) {
+            // Old deployment / non-JSON healthz - still load noVNC.
+            hint.textContent = `healthz returned non-JSON (HTTP ${h._status || '?'})`;
+            setStatus('Health endpoint returned non-JSON (service may be on an older deploy). Loading noVNC anyway…', 'warn');
+          } else {
+            hint.textContent = `VNC ${h.vnc || '127.0.0.1:5900'} ready=${h.vncReady} | noVNC=${h.novnc} | websockify=${h.websockify || 'off'}`;
+            if (h.novnc === false) {
+              setStatus('noVNC is disabled on this server (ENABLE_NOVNC=0).', 'err');
+              return;
+            }
+          }
+          if (h && !h._raw && !h.vncReady && !force) {
+            setStatus('VNC backend not ready yet (x11vnc/Xvfb starting). Loading noVNC now (auto-reconnect) and retrying health check… (' + attempts + '/' + maxAttempts + ')', 'warn');
+            // Load iframe anyway so noVNC shows its own reconnect UI instead of a blank page.
+            frame.src = VNC_URL + '&_ts=' + Date.now();
+            fullscreen.href = VNC_URL;
+            if (attempts < maxAttempts) {
+              setTimeout(() => loadDesktop(false), 3000);
+            }
+            return;
+          } else if (h.vncReady) {
+            setStatus('VNC ready. Loading noVNC…', 'ok');
+          }
+        } catch (e) {
+          hint.textContent = 'healthz check failed: ' + (e && e.message ? e.message : e);
+          if (!force && attempts < maxAttempts) {
+            setStatus('Cannot reach /healthz yet (service may be cold-starting). Retrying… (' + attempts + '/' + maxAttempts + ')', 'warn');
+            setTimeout(() => loadDesktop(false), 2000);
+            return;
+          }
+          setStatus('Could not read /healthz; loading noVNC anyway…', 'warn');
+        }
+        frame.src = VNC_URL + '&_ts=' + Date.now();
+        fullscreen.href = VNC_URL;
+      }
+
+      frame.addEventListener('load', () => {
+        if (status.className.indexOf('err') === -1) {
+          setStatus('noVNC UI loaded. If desktop is blank/disconnected, wait a moment and click Reload (or use Minimal noVNC).', status.className.indexOf('warn') !== -1 ? 'warn' : 'ok');
+        }
       });
+
+      document.getElementById('reload').addEventListener('click', () => { attempts = 0; loadDesktop(true); });
+      loadDesktop(false);
     </script>
   </body>
 </html>

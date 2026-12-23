@@ -1,21 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PORT="${PORT:-7681}"
-TTYD_SHELL="${TTYD_SHELL:-/bin/bash -l}"
-TTYD_MAX_CLIENTS="${TTYD_MAX_CLIENTS:-0}"
-TTYD_PING_INTERVAL="${TTYD_PING_INTERVAL:-5}"
-
-ARGS=(-p "$PORT" -W -P "$TTYD_PING_INTERVAL")
-if [ "$TTYD_MAX_CLIENTS" != "0" ]; then
-  ARGS+=(-m "$TTYD_MAX_CLIENTS")
+# Compatibility entrypoint: delegate to the unified noVNC + terminal stack.
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$script_dir/terminal/start.sh" ]; then
+  exec /bin/bash "$script_dir/terminal/start.sh" "$@"
+elif [ -f /app/start.sh ]; then
+  exec /bin/bash /app/start.sh "$@"
+else
+  echo "[docker-entrypoint] terminal/start.sh not found" >&2
+  exit 1
 fi
-if [ "${TTYD_CHECK_ORIGIN:-0}" = "1" ]; then
-  ARGS+=(-O)
-fi
-if [ -n "${TTYD_CREDENTIALS:-}" ]; then
-  ARGS+=(-c "$TTYD_CREDENTIALS")
-fi
-
-echo "[ttyd] listening on :${PORT}"
-exec ttyd "${ARGS[@]}" ${TTYD_SHELL}

@@ -52,6 +52,16 @@ Open `http://localhost:3000/` (xterm.js), `http://localhost:3000/ttyd/` (ttyd), 
 
 Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 
+The root `./Dockerfile` is kept in sync with `./terminal/Dockerfile`, so a Render
+web service created directly from the root `Dockerfile` (instead of the Blueprint)
+also serves `/novnc.html`, `/websockify`, `/ttyd/`, and `/healthz`.
+
+If noVNC shows a disconnected/blank desktop after a deploy:
+1. Open `/healthz` and wait until `"vncReady": true` (Render free instances cold-start slowly).
+2. Click **Reload** on `/novnc.html` (noVNC also auto-reconnects every 2s).
+3. If `/novnc.html` returns 404, the Render service is still running the old ttyd-only
+   root image — trigger a **Manual Deploy** (clear build cache) so the updated image is built.
+
 ### Environment variables
 
 | Variable | Default | Purpose |

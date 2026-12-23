@@ -19,6 +19,14 @@ export TTYD_PING_INTERVAL="${TTYD_PING_INTERVAL:-5}"
 export TTYD_CHECK_ORIGIN="${TTYD_CHECK_ORIGIN:-0}"
 export TTYD_READONLY="${TTYD_READONLY:-0}"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-/data/config}"
+export PORT="${PORT:-3000}"
+
+# Render may inject PORT=7681 (ttyd default). Keep the internal ttyd port distinct
+# from the public HTTP port so the Node server can bind $PORT without conflict.
+if [ "$TTYD_PORT" = "$PORT" ]; then
+  TTYD_PORT=$((PORT + 1))
+  echo "[start] TTYD_PORT collided with PORT=${PORT}; using internal ttyd port ${TTYD_PORT}"
+fi
 
 mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix "${XDG_CONFIG_HOME}" 2>/dev/null || true
 
@@ -49,7 +57,7 @@ export DISPLAY="${CHOSEN_DISPLAY:-${DISPLAY:-:0}}"
 
 
 cleanup() {
-  local pids=("${TTYD_PID:-}" "${X11VNC_PID:-}" "${FLUXBOX_PID:-}" "${XVFB_PID:-}")
+  local pids=("${TTYD_PID:-}" "${XTERM_PID:-}" "${X11VNC_PID:-}" "${FLUXBOX_PID:-}" "${XVFB_PID:-}")
   for pid in "${pids[@]}"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
@@ -71,8 +79,32 @@ if [ "$ENABLE_NOVNC" != "0" ]; then
   done
 
   echo "[start] launching fluxbox"
-  fluxbox >/tmp/fluxbox.log 2>&1 &
+  # Minimal fluxbox session: show a terminal so the desktop is not a blank screen.
+  mkdir -p "${HOME:-/tmp}/.fluxbox"
+  cat > "${HOME:-/tmp}/.fluxbox/init" <<'INIT'
+session.screen0.toolbar.visible: false
+session.screen0.rootCommand: xsetroot -solid '#1e1e2e'
+session.screen0.workspaces: 1
+session.screen0.workspaceNames: Desktop
+INIT
+  cat > "${HOME:-/tmp}/.fluxbox/startup" <<'FB'
+#!/bin/sh
+xsetroot -solid '#1e1e2e' 2>/dev/null || true
+exec fluxbox
+FB
+  chmod +x "${HOME:-/tmp}/.fluxbox/startup"
+  fluxbox -rc "${HOME:-/tmp}/.fluxbox/init" >/tmp/fluxbox.log 2>&1 &
   FLUXBOX_PID=$!
+
+  # fluxbox -rc does not execute ~/.fluxbox/startup, so launch the visible
+  # desktop terminal explicitly once X11 is up.
+  for i in $(seq 1 20); do
+    if xdpyinfo -display "$DISPLAY" >/dev/null 2>&1; then break; fi
+    sleep 0.2
+  done
+  xterm -display "$DISPLAY" -geometry 100x30+20+20 -fa 'Monospace' -fs 11 \
+    -bg '#11111b' -fg '#cdd6f4' -title 'eLO Desktop Shell' >/tmp/xterm.log 2>&1 &
+  XTERM_PID=$!
 
   echo "[start] launching x11vnc on ${VNC_HOST}:${VNC_PORT}"
   # -localhost keeps VNC bound to loopback (websockify proxy reaches it locally).
@@ -100,6 +132,7 @@ if [ "$ENABLE_NOVNC" != "0" ]; then
     echo "[start] VNC ready on TCP ${VNC_HOST}:${VNC_PORT} (/novnc.html -> /websockify)"
   else
     echo "[start] WARNING: x11vnc did not open TCP ${VNC_HOST}:${VNC_PORT} (see /tmp/x11vnc.log)" >&2
+    tail -n 60 /tmp/x11vnc.log >&2 2>/dev/null || true
   fi
 else
   echo "[start] noVNC disabled (ENABLE_NOVNC=0)"

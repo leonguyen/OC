@@ -106,10 +106,14 @@ export function attachNovncProxy(
 
   const handleUpgrade = (req: http.IncomingMessage, socket: any, head: Buffer): boolean => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
-    if (
-      enabled &&
-      (url.pathname === '/websockify' || url.pathname.startsWith('/websockify/'))
-    ) {
+    const p = url.pathname;
+    // Accept /websockify and /novnc/websockify (noVNC path=websockify can resolve either way
+    // depending on base URL). Also accept the legacy /vnc path.
+    const isWebsockify =
+      p === '/websockify' || p.startsWith('/websockify/') ||
+      p === '/novnc/websockify' || p.startsWith('/novnc/websockify/') ||
+      p === '/vnc' || p.startsWith('/vnc/');
+    if (enabled && isWebsockify) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req);
       });
