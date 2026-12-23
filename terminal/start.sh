@@ -8,6 +8,8 @@ export ENABLE_TTYD="${ENABLE_TTYD:-1}"
 export NOVNC_DIR="${NOVNC_DIR:-/usr/share/novnc}"
 export VNC_HOST="${VNC_HOST:-127.0.0.1}"
 export VNC_PORT="${VNC_PORT:-5900}"
+export VNC_PASS="${VNC_PASS:-}"
+export VNC_GEOMETRY="${VNC_GEOMETRY:-${SCREEN_RESOLUTION}}"
 export TTYD_HOST="${TTYD_HOST:-127.0.0.1}"
 export TTYD_PORT="${TTYD_PORT:-7681}"
 export TTYD_BASE_PATH="${TTYD_BASE_PATH:-/ttyd}"
@@ -19,6 +21,21 @@ export TTYD_READONLY="${TTYD_READONLY:-0}"
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-/data/config}"
 
 mkdir -p "${HOME:-/tmp}/.vnc" /tmp/.X11-unix "${XDG_CONFIG_HOME}" 2>/dev/null || true
+
+# Optional VNC password (integrated from leonguyen/DALSD noVNC pattern).
+# x11vnc reads an rfbauth file; when VNC_PASS is empty we run with -nopw (local-only bind).
+VNC_AUTH_ARGS=(-nopw)
+if [ -n "$VNC_PASS" ]; then
+  if command -v x11vnc >/dev/null 2>&1; then
+    x11vnc -storepasswd "$VNC_PASS" "${HOME:-/tmp}/.vnc/passwd" >/tmp/x11vnc-pass.log 2>&1 || true
+    if [ -s "${HOME:-/tmp}/.vnc/passwd" ]; then
+      VNC_AUTH_ARGS=(-rfbauth "${HOME:-/tmp}/.vnc/passwd")
+      echo "[start] VNC password configured"
+    else
+      echo "[start] WARNING: failed to store VNC password; falling back to -nopw" >&2
+    fi
+  fi
+fi
 
 # Pick a free X display so a stale :0 lock never breaks Xvfb/x11vnc.
 CHOSEN_DISPLAY=""
@@ -58,11 +75,13 @@ if [ "$ENABLE_NOVNC" != "0" ]; then
   FLUXBOX_PID=$!
 
   echo "[start] launching x11vnc on ${VNC_HOST}:${VNC_PORT}"
+  # -localhost keeps VNC bound to loopback (websockify proxy reaches it locally).
+  # Password is opt-in via VNC_PASS (see DALSD-style VNC auth integration).
   x11vnc -display "$DISPLAY" \
     -forever -shared \
     -rfbport "$VNC_PORT" \
     -localhost \
-    -nopw \
+    "${VNC_AUTH_ARGS[@]}" \
     -noxdamage \
     -nowf \
     -quiet \

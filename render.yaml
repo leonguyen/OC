@@ -15,6 +15,14 @@ services:
       # noVNC desktop (Xvfb + x11vnc) -> /novnc.html, WebSocket /websockify
       - key: ENABLE_NOVNC
         value: "1"
+      # noVNC desktop geometry (Xvfb + x11vnc), integrated with DALSD-style VNC options
+      - key: SCREEN_RESOLUTION
+        value: "1280x800"
+      - key: SCREEN_DEPTH
+        value: "24"
+      # Optional VNC password (empty = -nopw, safe because VNC binds to localhost and is proxied)
+      # - key: VNC_PASS
+      #   sync: false
       # ttyd web terminal (https://github.com/tsl0922/ttyd) proxied at /ttyd/
       - key: ENABLE_TTYD
         value: "1"
@@ -41,6 +49,8 @@ services:
         value: 127.0.0.1
       - key: VNC_PORT
         value: "5900"
+      - key: NOVNC_DIR
+        value: /usr/share/novnc
       #
       # Shared secret for the WPTerm -> Render exec bridge (POST /api/exec).
       # Set a strong value in the Render Dashboard (e.g. openssl rand -hex 32),

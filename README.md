@@ -68,8 +68,11 @@ Create a new **Blueprint** instance on Render pointing at this GitHub repo.
 | `TTYD_PING_INTERVAL` | `5` | ttyd `-P` WebSocket ping interval (seconds) |
 | `TTYD_CHECK_ORIGIN` | `0` | Set `1` to enable ttyd `-O` origin checking |
 | `TTYD_READONLY` | `0` | Set `1` to disable ttyd `-W` (read-only terminal) |
+| `SCREEN_RESOLUTION` | `1280x800` | Xvfb/noVNC desktop resolution |
+| `SCREEN_DEPTH` | `24` | Xvfb color depth |
 | `VNC_HOST` | `127.0.0.1` | VNC backend host for `/websockify` |
 | `VNC_PORT` | `5900` | VNC backend TCP port for `/websockify` |
+| `VNC_PASS` | unset | Optional VNC password (x11vnc `-rfbauth`); when unset uses `-nopw` (VNC is localhost-only behind the proxy) |
 | `NOVNC_DIR` | `/usr/share/novnc` | noVNC static assets directory |
 
 ### Pantheon WordPress + WPTerm bridge
