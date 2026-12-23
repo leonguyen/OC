@@ -30,9 +30,11 @@ graphify path "AuthController" "UserRepository"
 ## Agent/skill install (optional)
 ```bash
 graphify install                 # default platform
+graphify install --platform opencode   # OpenCode skill + tool hook
 graphify install --platform codex
 graphify claude install
 ```
+`install.sh` runs `graphify install --platform opencode` automatically after installing Graphify.
 
 ## Notes
 - Code extraction is local (tree-sitter). Semantic passes over docs/media may use configured model backends; prefer `--code-only` for local-only code graphs.

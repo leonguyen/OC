@@ -5,6 +5,7 @@
 #   - OpenCode install flow from https://raw.githubusercontent.com/leonguyen/OC/refs/heads/main/install.sh
 #   - Local "fittable" coder LLM fallback selection via https://github.com/AlexsJones/llmfit
 #   - CodeGraph (code knowledge graph / MCP) via https://github.com/colbymchenry/codegraph
+#   - SpannerCG (shared/Omni code graph + MCP) via https://github.com/cloudspannerecosystem/spannercg
 #   - Graphify (repo/docs knowledge graph) via https://github.com/Graphify-Labs/graphify
 #
 # Behavior:
@@ -16,7 +17,9 @@
 #   6) Installs an `opencode` wrapper that auto-retries on token/quota/rate-limit errors
 #      with the selected local model (for `opencode run ...` / non-interactive automation)
 #   7) Installs CodeGraph CLI and wires it into OpenCode (MCP + instructions) when available
-#   8) Installs Graphify CLI (graphifyy) when uv/pipx is available
+#   8) Installs SpannerCG CLI (@google-cloud/spannercg) and wires its MCP into OpenCode
+#   9) Installs Graphify CLI (graphifyy) and wires its skill into OpenCode when uv/pipx available
+#  10) Installs eLO skill markdown guides into OpenCode skills/
 #
 # Usage:
 #   bash install.sh
@@ -25,7 +28,8 @@
 #   bash install.sh --skip-llmfit           # skip llmfit install (assume present)
 #   bash install.sh --skip-ollama           # skip ollama install/start/pull
 #   bash install.sh --skip-codegraph        # skip CodeGraph install/config
-#   bash install.sh --skip-graphify         # skip Graphify install
+#   bash install.sh --skip-spannercg        # skip SpannerCG install/config
+#   bash install.sh --skip-graphify         # skip Graphify install/wiring
 #   bash install.sh --model qwen2.5-coder:7b  # force Ollama model tag
 #   bash install.sh --dry-run
 #
@@ -33,7 +37,8 @@
 # - OpenCode auto-discovers local Ollama at http://127.0.0.1:11434.
 # - "Out of token/quota" is detected heuristically from output (quota/rate-limit/billing/429/402/etc).
 # - The wrapper preserves the real opencode binary as `opencode.real`.
-# - CodeGraph indexes are per-project (`codegraph init` inside a repo); this script only installs/wires the tool.
+# - CodeGraph/SpannerCG/Graphify indexes are per-project; this script only installs/wires the tools.
+# - SpannerCG can use Google Cloud Spanner or local Spanner Omni (`spannercg setup --backend omni`).
 
 set -uo pipefail
 
@@ -43,6 +48,7 @@ SKIP_OPENCODE=""
 SKIP_LLMFIT=""
 SKIP_OLLAMA=""
 SKIP_CODEGRAPH=""
+SKIP_SPANNERCG=""
 SKIP_GRAPHIFY=""
 SKIP_SKILLS=""
 DRY_RUN=""
@@ -75,7 +81,8 @@ Options:
   --skip-llmfit      Skip llmfit install (assume already installed)
   --skip-ollama      Skip Ollama install/start/pull
   --skip-codegraph   Skip CodeGraph install/config
-  --skip-graphify    Skip Graphify install
+  --skip-spannercg   Skip SpannerCG install/config
+  --skip-graphify    Skip Graphify install/wiring
   --skip-skills      Skip installing skill markdown files
   --model TAG        Force an Ollama model tag (e.g. qwen2.5-coder:7b)
   --dry-run          Show actions without making changes
@@ -91,6 +98,7 @@ parse_args() {
       --skip-llmfit) SKIP_LLMFIT="1" ;;
       --skip-ollama) SKIP_OLLAMA="1" ;;
       --skip-codegraph) SKIP_CODEGRAPH="1" ;;
+      --skip-spannercg) SKIP_SPANNERCG="1" ;;
       --skip-graphify) SKIP_GRAPHIFY="1" ;;
       --skip-skills) SKIP_SKILLS="1" ;;
       --model) shift; [ $# -gt 0 ] || err "--model requires a value"; FORCED_MODEL="$1" ;;
@@ -438,6 +446,7 @@ install_codegraph() {
       fi
     fi
   fi
+  export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
   hash -r 2>/dev/null || true
   if have codegraph; then
     info "codegraph found at: $(command -v codegraph)"
@@ -458,7 +467,51 @@ install_codegraph() {
   fi
 }
 
-# --- Step 8: install Graphify (repo/docs knowledge graph) ---------------------
+# --- Step 8: install SpannerCG (shared/Omni code graph + MCP) -----------------
+install_spannercg() {
+  if [ -n "$SKIP_SPANNERCG" ]; then
+    info "Skipping SpannerCG install (--skip-spannercg)"
+    return
+  fi
+  if ! have npm; then
+    warn "npm not found; skipping SpannerCG install (install Node.js 22.16+: https://nodejs.org)."
+    return
+  fi
+  export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
+  if have spannercg; then
+    info "SpannerCG already installed: $(command -v spannercg)"
+  else
+    info "Installing SpannerCG CLI (@google-cloud/spannercg)..."
+    if [ -n "$DRY_RUN" ]; then
+      printf '  [dry-run] npm install -g @google-cloud/spannercg\n'
+    else
+      if ! npm install -g @google-cloud/spannercg; then
+        warn "Global SpannerCG install failed (likely permissions). Retrying with ~/.npm-global"
+        mkdir -p "$HOME/.npm-global"
+        npm install -g @google-cloud/spannercg --prefix "$HOME/.npm-global" || warn "SpannerCG npm install failed."
+      fi
+    fi
+  fi
+  hash -r 2>/dev/null || true
+  if have spannercg; then
+    info "spannercg found at: $(command -v spannercg)"
+    spannercg --version 2>/dev/null || true
+    if ! have opencode && [ ! -d "$OPENCODE_CONFIG_DIR" ]; then
+      info "OpenCode not present; skipping SpannerCG->OpenCode wiring."
+    else
+      info "Wiring SpannerCG into OpenCode (MCP + instructions)..."
+      if [ -n "$DRY_RUN" ]; then
+        printf '  [dry-run] spannercg install --target opencode --location global --yes\n'
+      else
+        spannercg install --target opencode --location global --yes || warn "SpannerCG OpenCode wiring failed (run: spannercg install --target opencode --location global --yes)."
+      fi
+    fi
+  else
+    warn "'spannercg' not found on PATH after install attempt."
+  fi
+}
+
+# --- Step 9: install Graphify (repo/docs knowledge graph) ---------------------
 install_graphify() {
   if [ -n "$SKIP_GRAPHIFY" ]; then
     info "Skipping Graphify install (--skip-graphify)"
@@ -467,31 +520,40 @@ install_graphify() {
   export PATH="$HOME/.local/bin:$PATH"
   if have graphify; then
     info "Graphify already installed: $(command -v graphify)"
-    graphify --version 2>/dev/null || true
-    return
-  fi
-  if have uv; then
-    info "Installing Graphify (graphifyy) via uv..."
-    if [ -n "$DRY_RUN" ]; then
-      printf '  [dry-run] uv tool install graphifyy\n'
-    else
-      uv tool install graphifyy || warn "Graphify (uv) install failed."
-    fi
-  elif have pipx; then
-    info "Installing Graphify (graphifyy) via pipx..."
-    if [ -n "$DRY_RUN" ]; then
-      printf '  [dry-run] pipx install graphifyy\n'
-    else
-      pipx install graphifyy || warn "Graphify (pipx) install failed."
-    fi
   else
-    warn "uv/pipx not found; skipping Graphify install (install uv: https://astral.sh/uv or pipx)."
-    return
+    if have uv; then
+      info "Installing Graphify (graphifyy) via uv..."
+      if [ -n "$DRY_RUN" ]; then
+        printf '  [dry-run] uv tool install graphifyy\n'
+      else
+        uv tool install graphifyy || warn "Graphify (uv) install failed."
+      fi
+    elif have pipx; then
+      info "Installing Graphify (graphifyy) via pipx..."
+      if [ -n "$DRY_RUN" ]; then
+        printf '  [dry-run] pipx install graphifyy\n'
+      else
+        pipx install graphifyy || warn "Graphify (pipx) install failed."
+      fi
+    else
+      warn "uv/pipx not found; skipping Graphify install (install uv: https://astral.sh/uv or pipx)."
+      return
+    fi
   fi
   hash -r 2>/dev/null || true
   if have graphify; then
     info "graphify found at: $(command -v graphify)"
     graphify --version 2>/dev/null || true
+    if ! have opencode && [ ! -d "$OPENCODE_CONFIG_DIR" ]; then
+      info "OpenCode not present; skipping Graphify->OpenCode wiring."
+    else
+      info "Wiring Graphify skill into OpenCode..."
+      if [ -n "$DRY_RUN" ]; then
+        printf '  [dry-run] graphify install --platform opencode\n'
+      else
+        graphify install --platform opencode || warn "Graphify OpenCode wiring failed (run: graphify install --platform opencode)."
+      fi
+    fi
   else
     warn "'graphify' not found on PATH after install attempt (ensure ~/.local/bin is on PATH)."
   fi
@@ -646,7 +708,7 @@ install_skills() {
   info "Installing eLO skill markdown files to $dest ..."
   run "mkdir -p '$dest'"
 
-  local files="README.md llmfit-opencode-fallback.md codegraph.md graphify.md elo-terminal.md"
+  local files="README.md llmfit-opencode-fallback.md codegraph.md spannercg.md graphify.md elo-terminal.md"
   if [ -n "$DRY_RUN" ]; then
     if [ -n "$src_dir" ]; then
       printf '  [dry-run] copy skills from %s -> %s\n' "$src_dir" "$dest"
@@ -685,7 +747,8 @@ Installed/integrated:
   - llmfit: hardware-aware local model selection
   - Ollama local model fallback: ollama/${tag}
   - CodeGraph (code knowledge graph/MCP) + OpenCode wiring (if npm/opencode available)
-  - Graphify (graphifyy) knowledge-graph CLI (if uv/pipx available)
+  - SpannerCG (shared/Omni code graph/MCP) + OpenCode wiring (if npm/opencode available)
+  - Graphify (graphifyy) knowledge-graph CLI + OpenCode skill wiring (if uv/pipx available)
   - eLO skill markdown files (skills/)
 
 Config:
@@ -706,6 +769,7 @@ Useful checks:
   ollama list
   opencode models
   codegraph --version
+  spannercg --version
   graphify --version
   ls ~/.config/opencode/skills/
 
@@ -714,7 +778,7 @@ EOF
 
 main() {
   parse_args "$@"
-  info "OC OpenCode installer + llmfit local fallback + CodeGraph/Graphify integration"
+  info "OC OpenCode installer + llmfit local fallback + CodeGraph/SpannerCG/Graphify integration"
   install_opencode_oc
   install_llmfit
   local tag
@@ -724,6 +788,7 @@ main() {
   write_opencode_config "$tag"
   install_wrapper "$tag"
   install_codegraph
+  install_spannercg
   install_graphify
   install_skills
   print_summary "$tag"
