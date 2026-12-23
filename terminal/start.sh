@@ -105,14 +105,22 @@ if [ "$ENABLE_TTYD" != "0" ] && command -v ttyd >/dev/null 2>&1; then
   ttyd "${TTYD_ARGS[@]}" ${TTYD_SHELL} >/tmp/ttyd.log 2>&1 &
   TTYD_PID=$!
 
+  TTYD_READY=0
+  TTYD_CODE=""
   for i in $(seq 1 40); do
-    code="$(curl -s -o /dev/null -w '%{http_code}' "http://${TTYD_HOST}:${TTYD_PORT}${TTYD_BASE_PATH}/token" 2>/dev/null || true)"
-    if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+    TTYD_CODE="$(curl -s -o /dev/null -w '%{http_code}' "http://${TTYD_HOST}:${TTYD_PORT}${TTYD_BASE_PATH}/token" 2>/dev/null || true)"
+    if [ "$TTYD_CODE" = "200" ] || [ "$TTYD_CODE" = "401" ]; then
+      TTYD_READY=1
       break
     fi
     sleep 0.25
   done
-  echo "[start] ttyd available at ${TTYD_BASE_PATH}/"
+  if [ "$TTYD_READY" = "1" ]; then
+    echo "[start] ttyd ready at ${TTYD_BASE_PATH}/ (token endpoint HTTP ${TTYD_CODE})"
+  else
+    echo "[start] WARNING: ttyd did not become ready on ${TTYD_HOST}:${TTYD_PORT}${TTYD_BASE_PATH} (last HTTP ${TTYD_CODE:-none}; see /tmp/ttyd.log)" >&2
+    tail -n 40 /tmp/ttyd.log >&2 2>/dev/null || true
+  fi
 elif [ "$ENABLE_TTYD" != "0" ]; then
   echo "[start] WARNING: ttyd binary not found (install ttyd or set ENABLE_TTYD=0)" >&2
 fi
