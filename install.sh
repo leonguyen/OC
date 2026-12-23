@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# install.sh - Install OpenCode (OC flow) + llmfit-based local fallback.
+# install.sh - Install OpenCode (OC flow) + llmfit-based local fallback + code intelligence tools.
 #
 # Integrates:
 #   - OpenCode install flow from https://raw.githubusercontent.com/leonguyen/OC/refs/heads/main/install.sh
 #   - Local "fittable" coder LLM fallback selection via https://github.com/AlexsJones/llmfit
+#   - CodeGraph (code knowledge graph / MCP) via https://github.com/colbymchenry/codegraph
+#   - Graphify (repo/docs knowledge graph) via https://github.com/Graphify-Labs/graphify
 #
 # Behavior:
 #   1) Installs OpenCode (curl installer + npm @opencode/cli) [same as OC install.sh]
@@ -13,6 +15,8 @@
 #   5) Writes OpenCode global config fallback metadata/provider settings
 #   6) Installs an `opencode` wrapper that auto-retries on token/quota/rate-limit errors
 #      with the selected local model (for `opencode run ...` / non-interactive automation)
+#   7) Installs CodeGraph CLI and wires it into OpenCode (MCP + instructions) when available
+#   8) Installs Graphify CLI (graphifyy) when uv/pipx is available
 #
 # Usage:
 #   bash install.sh
@@ -20,6 +24,8 @@
 #   bash install.sh --skip-opencode         # skip OpenCode install steps
 #   bash install.sh --skip-llmfit           # skip llmfit install (assume present)
 #   bash install.sh --skip-ollama           # skip ollama install/start/pull
+#   bash install.sh --skip-codegraph        # skip CodeGraph install/config
+#   bash install.sh --skip-graphify         # skip Graphify install
 #   bash install.sh --model qwen2.5-coder:7b  # force Ollama model tag
 #   bash install.sh --dry-run
 #
@@ -27,6 +33,7 @@
 # - OpenCode auto-discovers local Ollama at http://127.0.0.1:11434.
 # - "Out of token/quota" is detected heuristically from output (quota/rate-limit/billing/429/402/etc).
 # - The wrapper preserves the real opencode binary as `opencode.real`.
+# - CodeGraph indexes are per-project (`codegraph init` inside a repo); this script only installs/wires the tool.
 
 set -uo pipefail
 
@@ -35,6 +42,9 @@ LLMFIT_LOCAL=""
 SKIP_OPENCODE=""
 SKIP_LLMFIT=""
 SKIP_OLLAMA=""
+SKIP_CODEGRAPH=""
+SKIP_GRAPHIFY=""
+SKIP_SKILLS=""
 DRY_RUN=""
 FORCED_MODEL=""
 
@@ -64,6 +74,9 @@ Options:
   --skip-opencode    Skip OpenCode install steps (curl + npm)
   --skip-llmfit      Skip llmfit install (assume already installed)
   --skip-ollama      Skip Ollama install/start/pull
+  --skip-codegraph   Skip CodeGraph install/config
+  --skip-graphify    Skip Graphify install
+  --skip-skills      Skip installing skill markdown files
   --model TAG        Force an Ollama model tag (e.g. qwen2.5-coder:7b)
   --dry-run          Show actions without making changes
   -h, --help         Show this help
@@ -77,6 +90,9 @@ parse_args() {
       --skip-opencode) SKIP_OPENCODE="1" ;;
       --skip-llmfit) SKIP_LLMFIT="1" ;;
       --skip-ollama) SKIP_OLLAMA="1" ;;
+      --skip-codegraph) SKIP_CODEGRAPH="1" ;;
+      --skip-graphify) SKIP_GRAPHIFY="1" ;;
+      --skip-skills) SKIP_SKILLS="1" ;;
       --model) shift; [ $# -gt 0 ] || err "--model requires a value"; FORCED_MODEL="$1" ;;
       --dry-run) DRY_RUN="1" ;;
       -h|--help) usage; exit 0 ;;
@@ -397,6 +413,89 @@ PY
 }
 
 # --- Step 6: install wrapper --------------------------------------------------
+
+# --- Step 7: install CodeGraph (code intelligence / MCP) ----------------------
+install_codegraph() {
+  if [ -n "$SKIP_CODEGRAPH" ]; then
+    info "Skipping CodeGraph install (--skip-codegraph)"
+    return
+  fi
+  if ! have npm; then
+    warn "npm not found; skipping CodeGraph install (install Node.js: https://nodejs.org)."
+    return
+  fi
+  if have codegraph; then
+    info "CodeGraph already installed: $(command -v codegraph)"
+  else
+    info "Installing CodeGraph CLI (@colbymchenry/codegraph)..."
+    if [ -n "$DRY_RUN" ]; then
+      printf '  [dry-run] npm install -g @colbymchenry/codegraph --foreground-scripts\n'
+    else
+      if ! npm install -g @colbymchenry/codegraph --foreground-scripts; then
+        warn "Global CodeGraph install failed (likely permissions). Retrying with ~/.npm-global"
+        mkdir -p "$HOME/.npm-global"
+        npm install -g @colbymchenry/codegraph --prefix "$HOME/.npm-global" --foreground-scripts || warn "CodeGraph npm install failed."
+      fi
+    fi
+  fi
+  hash -r 2>/dev/null || true
+  if have codegraph; then
+    info "codegraph found at: $(command -v codegraph)"
+    codegraph --version 2>/dev/null || true
+    # Wire MCP/instructions into OpenCode when present (non-interactive).
+    if [ -n "$SKIP_OPENCODE" ] && ! have opencode; then
+      info "OpenCode not present; skipping CodeGraph->OpenCode wiring."
+    else
+      info "Wiring CodeGraph into OpenCode (MCP + instructions)..."
+      if [ -n "$DRY_RUN" ]; then
+        printf '  [dry-run] codegraph install --target opencode --location global --yes\n'
+      else
+        codegraph install --target opencode --location global --yes || warn "CodeGraph OpenCode wiring failed (run: codegraph install --target opencode --location global --yes)."
+      fi
+    fi
+  else
+    warn "'codegraph' not found on PATH after install attempt."
+  fi
+}
+
+# --- Step 8: install Graphify (repo/docs knowledge graph) ---------------------
+install_graphify() {
+  if [ -n "$SKIP_GRAPHIFY" ]; then
+    info "Skipping Graphify install (--skip-graphify)"
+    return
+  fi
+  export PATH="$HOME/.local/bin:$PATH"
+  if have graphify; then
+    info "Graphify already installed: $(command -v graphify)"
+    graphify --version 2>/dev/null || true
+    return
+  fi
+  if have uv; then
+    info "Installing Graphify (graphifyy) via uv..."
+    if [ -n "$DRY_RUN" ]; then
+      printf '  [dry-run] uv tool install graphifyy\n'
+    else
+      uv tool install graphifyy || warn "Graphify (uv) install failed."
+    fi
+  elif have pipx; then
+    info "Installing Graphify (graphifyy) via pipx..."
+    if [ -n "$DRY_RUN" ]; then
+      printf '  [dry-run] pipx install graphifyy\n'
+    else
+      pipx install graphifyy || warn "Graphify (pipx) install failed."
+    fi
+  else
+    warn "uv/pipx not found; skipping Graphify install (install uv: https://astral.sh/uv or pipx)."
+    return
+  fi
+  hash -r 2>/dev/null || true
+  if have graphify; then
+    info "graphify found at: $(command -v graphify)"
+    graphify --version 2>/dev/null || true
+  else
+    warn "'graphify' not found on PATH after install attempt (ensure ~/.local/bin is on PATH)."
+  fi
+}
 install_wrapper() {
   local tag="$1"
   info "Installing OpenCode auto-fallback wrapper..."
@@ -528,6 +627,53 @@ WRAP
   esac
 }
 
+
+# --- Step 9: install skill markdown files -------------------------------------
+install_skills() {
+  if [ -n "$SKIP_SKILLS" ]; then
+    info "Skipping skill markdown install (--skip-skills)"
+    return
+  fi
+  local src_dir=""
+  # When run from the repo, copy bundled skills; otherwise fetch from GitHub.
+  local script_dir
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd 2>/dev/null || pwd)"
+  if [ -d "$script_dir/skills" ]; then
+    src_dir="$script_dir/skills"
+  fi
+
+  local dest="$OPENCODE_CONFIG_DIR/skills"
+  info "Installing eLO skill markdown files to $dest ..."
+  run "mkdir -p '$dest'"
+
+  local files="README.md llmfit-opencode-fallback.md codegraph.md graphify.md elo-terminal.md"
+  if [ -n "$DRY_RUN" ]; then
+    if [ -n "$src_dir" ]; then
+      printf '  [dry-run] copy skills from %s -> %s\n' "$src_dir" "$dest"
+    else
+      printf '  [dry-run] download skills from GitHub -> %s\n' "$dest"
+    fi
+    return
+  fi
+
+  local f
+  for f in $files; do
+    if [ -n "$src_dir" ] && [ -f "$src_dir/$f" ]; then
+      cp -f "$src_dir/$f" "$dest/$f"
+    else
+      local url="https://raw.githubusercontent.com/leonguyen/eLO/main/skills/$f"
+      if have curl; then
+        curl -fsSL "$url" -o "$dest/$f" || warn "Failed to install skill: $f"
+      elif have wget; then
+        wget -qO "$dest/$f" "$url" || warn "Failed to install skill: $f"
+      else
+        warn "curl/wget not found; cannot download skill $f"
+      fi
+    fi
+  done
+  info "Skill files installed: $dest"
+}
+
 print_summary() {
   local tag="$1"
   cat <<EOF
@@ -538,10 +684,14 @@ Installed/integrated:
   - OpenCode (OC install flow): curl installer + npm @opencode/cli
   - llmfit: hardware-aware local model selection
   - Ollama local model fallback: ollama/${tag}
+  - CodeGraph (code knowledge graph/MCP) + OpenCode wiring (if npm/opencode available)
+  - Graphify (graphifyy) knowledge-graph CLI (if uv/pipx available)
+  - eLO skill markdown files (skills/)
 
 Config:
   - OpenCode config: $OPENCODE_CONFIG
   - Fallback env:    $FALLBACK_ENV
+  - Skills:          $OPENCODE_CONFIG_DIR/skills/
 
 How fallback works:
   - When \`opencode run ...\` fails with token/quota/rate-limit/billing errors
@@ -555,13 +705,16 @@ Useful checks:
   llmfit recommend --json --use-case coding --limit 5
   ollama list
   opencode models
+  codegraph --version
+  graphify --version
+  ls ~/.config/opencode/skills/
 
 EOF
 }
 
 main() {
   parse_args "$@"
-  info "OC OpenCode installer + llmfit local fallback integration"
+  info "OC OpenCode installer + llmfit local fallback + CodeGraph/Graphify integration"
   install_opencode_oc
   install_llmfit
   local tag
@@ -570,6 +723,9 @@ main() {
   pull_model "$tag"
   write_opencode_config "$tag"
   install_wrapper "$tag"
+  install_codegraph
+  install_graphify
+  install_skills
   print_summary "$tag"
 }
 
