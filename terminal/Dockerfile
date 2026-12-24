@@ -22,6 +22,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xauth x11-utils fonts-dejavu-core \
   && rm -rf /var/lib/apt/lists/*
 
+# Force noVNC UI to English (it otherwise follows browser locale).
+RUN if [ -f /usr/share/novnc/app/localization.js ]; then \
+      sed -i "s/this\.language = supportedLanguages\[j\];/this.language = 'en';/g; s/language = navigator.language || navigator.userLanguage/language = 'en'/g" /usr/share/novnc/app/localization.js || true; \
+    fi
+
 # Install ttyd (web terminal over WebSocket, proxied at /ttyd/ by the Node server)
 # https://github.com/tsl0922/ttyd
 ARG TTYD_VERSION=1.7.7
