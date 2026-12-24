@@ -61,6 +61,14 @@ opencode run -m ollama/qwen2.5-coder:1.5b "Reply with exactly: LOCAL_OK"
 - `~/.config/opencode/llmfit-fallback.env` — `LLMFIT_FALLBACK_MODEL`, `LLMFIT_FALLBACK_OLLAMA_TAG`.
 
 ## Troubleshooting
+- `npm error Error: EACCES: permission denied, mkdir '/usr/local/lib/node_modules/@opencode'`:
+  - `install.sh` now auto-selects a user-writable npm global prefix (`~/.npm-global`) and exports `npm_config_prefix` before installing, so non-root installs avoid `/usr/local` permissions.
+  - Add the bin dir to your shell profile and start a new shell:
+    ```bash
+    echo 'export PATH="$HOME/.npm-global/bin:$PATH"' >> ~/.bashrc
+    export PATH="$HOME/.npm-global/bin:$PATH"
+    ```
+  - Re-run `bash install.sh` (or install directly: `npm install -g --prefix "$HOME/.npm-global" @opencode/cli`).
 - `ollama` not responding: `ollama serve` (or start service) then `curl http://127.0.0.1:11434/api/tags`.
 - Model too large / slow: pick a smaller tag from `llmfit recommend --use-case coding` and rerun `install.sh --model <tag>`.
 - Check real binary/wrapper: `which -a opencode && head -5 $(which opencode)`.

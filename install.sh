@@ -34,6 +34,8 @@
 #   bash install.sh --dry-run
 #
 # Notes:
+# - Non-root installs automatically use ~/.npm-global (via npm_config_prefix) to avoid
+#   EACCES on /usr/local/lib/node_modules; add ~/.npm-global/bin to your shell PATH.
 # - OpenCode auto-discovers local Ollama at http://127.0.0.1:11434.
 # - "Out of token/quota" is detected heuristically from output (quota/rate-limit/billing/429/402/etc).
 # - The wrapper preserves the real opencode binary as `opencode.real`.
@@ -114,6 +116,45 @@ need() {
   have "$1" || err "Required tool '$1' not found. Please install it and try again."
 }
 
+NPM_PREFIX_USER="$HOME/.npm-global"
+
+# Avoid EACCES on /usr/local/lib/node_modules for non-root users by choosing a
+# user-writable npm global prefix up front and exporting it to child installers.
+setup_npm_prefix() {
+  if ! have npm; then
+    return 0
+  fi
+  export PATH="$NPM_PREFIX_USER/bin:$HOME/.opencode/bin:$HOME/.local/bin:$HOME/bin:$PATH"
+  local sys_root
+  sys_root="$(npm root -g 2>/dev/null || echo /usr/local/lib/node_modules)"
+  if [ -n "${npm_config_prefix:-}" ]; then
+    info "Using configured npm prefix: $npm_config_prefix"
+  elif [ -w "$sys_root" ]; then
+    : # system global prefix is writable (e.g. root)
+  else
+    mkdir -p "$NPM_PREFIX_USER/bin"
+    export npm_config_prefix="$NPM_PREFIX_USER"
+    info "Using user-writable npm prefix: $NPM_PREFIX_USER (avoids /usr/local EACCES)"
+    info "Add to your shell profile: export PATH=\"\$HOME/.npm-global/bin:\$PATH\""
+  fi
+}
+
+npm_global_install() {
+  local label="$1"; shift
+  if [ -n "$DRY_RUN" ]; then
+    printf '  [dry-run] npm install -g %s\n' "$*"
+    return 0
+  fi
+  if npm install -g "$@"; then
+    return 0
+  fi
+  warn "${label} global npm install failed (likely EACCES on /usr/local). Retrying with ~/.npm-global"
+  mkdir -p "$NPM_PREFIX_USER/bin"
+  export npm_config_prefix="$NPM_PREFIX_USER"
+  export PATH="$NPM_PREFIX_USER/bin:$PATH"
+  npm install -g --prefix "$NPM_PREFIX_USER" "$@"
+}
+
 # --- Step 1: install OpenCode (from OC install.sh) ----------------------------
 install_opencode_oc() {
   if [ -n "$SKIP_OPENCODE" ]; then
@@ -121,7 +162,7 @@ install_opencode_oc() {
     return
   fi
 
-  export PATH="$HOME/.opencode/bin:$HOME/.local/bin:$HOME/bin:$HOME/.npm-global/bin:$PATH"
+  setup_npm_prefix
 
   local curl_ok=0
   local npm_ok=0
@@ -144,22 +185,10 @@ install_opencode_oc() {
 
   if have npm; then
     info "Step 2/2: Install OpenCode via npm (@opencode/cli)"
-    if [ -n "$DRY_RUN" ]; then
-      printf '  [dry-run] npm install -g @opencode/cli --foreground-scripts --ignore-scripts=false\n'
+    if npm_global_install "OpenCode" @opencode/cli --foreground-scripts --ignore-scripts=false; then
       npm_ok=1
     else
-      if npm install -g @opencode/cli --foreground-scripts --ignore-scripts=false; then
-        npm_ok=1
-      else
-        warn "Global npm install failed (likely permissions). Retrying with ~/.npm-global"
-        mkdir -p "$HOME/.npm-global"
-        if npm install -g @opencode/cli --prefix "$HOME/.npm-global" --foreground-scripts --ignore-scripts=false; then
-          npm_ok=1
-          info "Add to your shell profile: export PATH=\"\$HOME/.npm-global/bin:\$PATH\""
-        else
-          warn "OpenCode npm install failed."
-        fi
-      fi
+      warn "OpenCode npm install failed."
     fi
   else
     warn "npm not found, skipping OpenCode npm install (install Node.js: https://nodejs.org)."
@@ -432,21 +461,13 @@ install_codegraph() {
     warn "npm not found; skipping CodeGraph install (install Node.js: https://nodejs.org)."
     return
   fi
+  setup_npm_prefix
   if have codegraph; then
     info "CodeGraph already installed: $(command -v codegraph)"
   else
     info "Installing CodeGraph CLI (@colbymchenry/codegraph)..."
-    if [ -n "$DRY_RUN" ]; then
-      printf '  [dry-run] npm install -g @colbymchenry/codegraph --foreground-scripts\n'
-    else
-      if ! npm install -g @colbymchenry/codegraph --foreground-scripts; then
-        warn "Global CodeGraph install failed (likely permissions). Retrying with ~/.npm-global"
-        mkdir -p "$HOME/.npm-global"
-        npm install -g @colbymchenry/codegraph --prefix "$HOME/.npm-global" --foreground-scripts || warn "CodeGraph npm install failed."
-      fi
-    fi
+    npm_global_install "CodeGraph" @colbymchenry/codegraph --foreground-scripts || warn "CodeGraph npm install failed."
   fi
-  export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
   hash -r 2>/dev/null || true
   if have codegraph; then
     info "codegraph found at: $(command -v codegraph)"
@@ -477,20 +498,12 @@ install_spannercg() {
     warn "npm not found; skipping SpannerCG install (install Node.js 22.16+: https://nodejs.org)."
     return
   fi
-  export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
+  setup_npm_prefix
   if have spannercg; then
     info "SpannerCG already installed: $(command -v spannercg)"
   else
     info "Installing SpannerCG CLI (@google-cloud/spannercg)..."
-    if [ -n "$DRY_RUN" ]; then
-      printf '  [dry-run] npm install -g @google-cloud/spannercg\n'
-    else
-      if ! npm install -g @google-cloud/spannercg; then
-        warn "Global SpannerCG install failed (likely permissions). Retrying with ~/.npm-global"
-        mkdir -p "$HOME/.npm-global"
-        npm install -g @google-cloud/spannercg --prefix "$HOME/.npm-global" || warn "SpannerCG npm install failed."
-      fi
-    fi
+    npm_global_install "SpannerCG" @google-cloud/spannercg || warn "SpannerCG npm install failed."
   fi
   hash -r 2>/dev/null || true
   if have spannercg; then
@@ -606,7 +619,7 @@ set -euo pipefail
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 REAL_OPENCODE=""
-for c in "$(dirname "$0")/opencode.real" "$HOME/.local/bin/opencode.real" "/usr/local/bin/opencode.real" "$HOME/.opencode/bin/opencode" "/tools/node/bin/opencode"; do
+for c in "$(dirname "$0")/opencode.real" "$HOME/.local/bin/opencode.real" "/usr/local/bin/opencode.real" "$HOME/.npm-global/bin/opencode" "$HOME/.opencode/bin/opencode" "/tools/node/bin/opencode"; do
   if [ -x "$c" ]; then
     # avoid self
     if [ "$c" -ef "$0" ] 2>/dev/null; then continue; fi
@@ -779,6 +792,7 @@ EOF
 main() {
   parse_args "$@"
   info "OC OpenCode installer + llmfit local fallback + CodeGraph/SpannerCG/Graphify integration"
+  setup_npm_prefix
   install_opencode_oc
   install_llmfit
   local tag
