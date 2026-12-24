@@ -6,8 +6,8 @@
     <title>noVNC Desktop</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
-  <body class="desktop-body">
-    <header class="toolbar">
+  <body class="desktop-body fullscreen">
+    <header class="toolbar" id="toolbar">
       <div class="title">
         <span class="dot"></span>
         <span>noVNC Desktop</span>
@@ -17,14 +17,16 @@
         <a class="link-btn" href="/">Web Terminal</a>
         <a class="link-btn" href="/ttyd/">ttyd</a>
         <a class="link-btn" href="/novnc-lite.html">Minimal noVNC</a>
-        <a class="link-btn" id="fullscreen-link" href="/novnc/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=2000&path=websockify" target="_blank" rel="noopener">Full-screen</a>
+        <a class="link-btn" id="fullscreen-link" href="/novnc/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=2000&path=websockify" target="_blank" rel="noopener">Open noVNC</a>
+        <button id="toggle-chrome" type="button">Show toolbar</button>
         <button id="reload" type="button">Reload</button>
       </div>
     </header>
 
-    <iframe id="vnc-frame" class="desktop" title="noVNC desktop"></iframe>
+    <iframe id="vnc-frame" class="desktop" title="noVNC desktop" allow="fullscreen"></iframe>
+    <button id="chrome-fab" class="chrome-fab" type="button" title="Show toolbar">☰</button>
 
-    <footer class="hint">
+    <footer class="hint" id="hintbar">
       <span id="hint">noVNC --WebSocket /websockify--> TCP 5900 (x11vnc / Xvfb)</span>
       <a href="/healthz" target="_blank" rel="noopener">healthz</a>
     </footer>
@@ -34,10 +36,21 @@
       const status = document.getElementById('status');
       const hint = document.getElementById('hint');
       const fullscreen = document.getElementById('fullscreen-link');
+      const toggleBtn = document.getElementById('toggle-chrome');
+      const fab = document.getElementById('chrome-fab');
 
       // Use an absolute websockify path so noVNC connects to /websockify on this origin
       // regardless of whether vnc.html is served from /novnc/ or another base.
       const VNC_URL = '/novnc/vnc.html?autoconnect=1&resize=scale&reconnect=1&reconnect_delay=2000&path=websockify';
+
+      function setChrome(visible) {
+        document.body.classList.toggle('fullscreen', !visible);
+        toggleBtn.textContent = visible ? 'Fullscreen desktop' : 'Show toolbar';
+        fab.style.display = visible ? 'none' : '';
+      }
+      toggleBtn.addEventListener('click', () => setChrome(document.body.classList.contains('fullscreen')));
+      fab.addEventListener('click', () => setChrome(true));
+      setChrome(false); // default: fullscreen desktop
 
       function setStatus(text, cls) {
         status.textContent = text;
