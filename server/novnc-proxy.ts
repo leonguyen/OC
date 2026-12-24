@@ -61,9 +61,28 @@ export function attachNovncProxy(
     console.log(`[novnc-proxy] ws connected ${remote} -> ${vncHost}:${vncPort}`);
 
     const upstream = net.connect(vncPort, vncHost);
+    upstream.setNoDelay(true);
+    upstream.setKeepAlive(true, 15000);
+    upstream.setTimeout(0);
+    (ws as any)._socket?.setTimeout?.(0);
+    (ws as any)._socket?.setKeepAlive?.(true, 15000);
+
+    // Keep the WebSocket alive through proxies/load balancers (no idle timeout).
+    let alive = true;
+    (ws as any).on('pong', () => { alive = true; });
+    const heartbeat = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (!alive) {
+        try { ws.terminate(); } catch {}
+        return;
+      }
+      alive = false;
+      try { ws.ping(); } catch {}
+    }, 20000);
 
     // WebSocket (binary frames) -> TCP RFB stream
     ws.on('message', (data) => {
+      alive = true;
       if (upstream.writable) {
         upstream.write(Buffer.isBuffer(data) ? data : Buffer.from(data as any));
       }
@@ -98,6 +117,7 @@ export function attachNovncProxy(
     });
 
     const cleanup = () => {
+      clearInterval(heartbeat);
       if (!upstream.destroyed) upstream.destroy();
     };
     ws.on('close', cleanup);
