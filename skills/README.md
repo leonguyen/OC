@@ -11,6 +11,8 @@ Task-focused markdown "skills" for agents and operators working in eLO environme
 | SpannerCG shared/local graph | [spannercg.md](./spannercg.md) | You need a shared team code graph (Cloud Spanner) or local Spanner Omni graph via MCP |
 | Graphify knowledge graph | [graphify.md](./graphify.md) | You need a queryable graph/report of a repo, docs, or mixed corpus |
 | eLO web terminal ops | [elo-terminal.md](./elo-terminal.md) | You need to run, debug, or deploy the eLO ttyd/noVNC web terminal service |
+| DALSD noVNC on Docker/Render | [dalsd-novnc-render.md](./dalsd-novnc-render.md) | You need DALSD-style Xvfb+x11vnc+noVNC/websockify integration on Docker/Render single-port deployment |
+| Docker/noVNC integration checklist | [elo-docker-novnc-integration.md](./elo-docker-novnc-integration.md) | You are changing Dockerfile/start.sh/render.yaml noVNC or ttyd wiring and need a sync checklist |
 
 ## Conventions
 

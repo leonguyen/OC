@@ -15,11 +15,13 @@ services:
       # noVNC desktop (Xvfb + x11vnc) -> /novnc.html, WebSocket /websockify
       - key: ENABLE_NOVNC
         value: "1"
-      # noVNC desktop geometry (Xvfb + x11vnc), integrated with DALSD-style VNC options
+      # noVNC desktop geometry/auth (integrated from leonguyen/DALSD noVNC pattern)
       - key: SCREEN_RESOLUTION
         value: "1280x800"
       - key: SCREEN_DEPTH
         value: "24"
+      - key: VNC_GEOMETRY
+        value: "1280x800"
       # Optional VNC password (empty = -nopw, safe because VNC binds to localhost and is proxied)
       # - key: VNC_PASS
       #   sync: false

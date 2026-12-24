@@ -708,7 +708,7 @@ install_skills() {
   info "Installing eLO skill markdown files to $dest ..."
   run "mkdir -p '$dest'"
 
-  local files="README.md llmfit-opencode-fallback.md codegraph.md spannercg.md graphify.md elo-terminal.md"
+  local files="README.md llmfit-opencode-fallback.md codegraph.md spannercg.md graphify.md elo-terminal.md dalsd-novnc-render.md elo-docker-novnc-integration.md"
   if [ -n "$DRY_RUN" ]; then
     if [ -n "$src_dir" ]; then
       printf '  [dry-run] copy skills from %s -> %s\n' "$src_dir" "$dest"
