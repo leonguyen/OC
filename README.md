@@ -31,6 +31,12 @@ npm start                 # http://localhost:3000  (terminal) and /novnc.html (d
 
 For desktop locally, start Xvfb + x11vnc on `:0` / TCP 5900 first, or set `ENABLE_NOVNC=0` for terminal-only mode.
 
+## Documentation
+
+- [Installation manual](docs/INSTALLATION_MANUAL.md) — install locally (Docker/source), systemd, Render deploy, config, verification.
+- [Build & run local guide](docs/BUILD_RUN_LOCAL.md) — build/run locally (Node.js or Docker), verify, troubleshoot.
+- [Skills index](skills/README.md) — task-focused operator/agent skills.
+
 ## Docker / Render.com
 
 Build (context = repo root):
